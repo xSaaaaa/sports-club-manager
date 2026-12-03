@@ -305,10 +305,10 @@ export default {
 </script>
 <style lang="less">
 .layout .layui-header {
-  width: 99.9%;
+  width: 100%;
   line-height: 60px;
   justify-content: center;
-  background: cadetblue;
+  background: #163d2c;
   color: white;
 }
 .layout .layui-side {
@@ -318,6 +318,14 @@ export default {
 .layout .layui-body {
   height: calc(99.9vh - 60px);
   display: flex;
-  background-color: whitesmoke;
+  min-width: 0;
+  background-color: #f6f8f3;
+}
+@media (max-width: 640px) {
+  .layout .layui-header { height: auto; min-height: 60px; line-height: 34px; }
+  .layout .layui-layout { flex-direction: column; }
+  .layout .layui-side { width: 100%; height: auto; }
+  .layout .layui-side .layui-menu { width: 100%; }
+  .layout .layui-body { height: auto; }
 }
 </style>

@@ -90,7 +90,7 @@ export default {
 </script>
 
 <style scoped>
-.dashboard { max-width: 1180px; margin: 0 auto; padding: clamp(14px, 3vw, 36px); }
+.dashboard { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(14px, 3vw, 36px); }
 .dashboard header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
 .dashboard h1 { font-size: clamp(22px, 4vw, 32px); }
 .dashboard h2 { font-size: 18px; margin-bottom: 14px; }
