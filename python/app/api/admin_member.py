@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
-from ..utils import PASSWORD_PATTERN, encrypt_md5
+from ..utils import hash_password, PASSWORD_PATTERN
 from .common import token_verify_admin
 
 router = APIRouter(prefix="/admin/api/member", tags=["admin-member"])
@@ -131,7 +131,7 @@ def update_user_inf(
     wechat_id: str = Query(""),
     email: str = Query(""),
 ):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
             return vo(-2, "Login Error")
@@ -155,11 +155,16 @@ def update_user_inf(
             exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": 0, "uid": id})
 
         if int(user.get("state") or 0) != 3 and int(state) == 3:
-            exec_one(conn, "delete from records where user_id=:uid", {"uid": id})
-            exec_one(conn, "delete from waiting where user_id=:uid", {"uid": id})
+            if any(fetch_one(conn, sql, {"uid": id}) for sql in (
+                "select 1 from records r join actions a on r.action_id=a.ID where r.user_id=:uid and a.state<5 limit 1",
+                "select 1 from waiting where user_id=:uid limit 1",
+            )):
+                return vo(2, "请先处理该会员的报名与候补")
             finished = fetch_one(conn, "select count(*) as c from actions where staff_user_id=:uid and state = 5", {"uid": id})
             exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": int(finished["c"]) if finished else 0, "uid": id})
 
+        if int(user["state"]) != state:
+            exec_one(conn, "delete from tokens where user_id=:uid", {"uid": id})
         exec_one(
             conn,
             "update users set username=:username, name=:name, card_id=:card_id, phone=:phone, state=:state, wechat_id=:wechat_id, email=:email, student_id=:student_id where ID=:id",
@@ -180,7 +185,7 @@ def update_user_inf(
 
 @router.post("/updateUserPassword")
 def update_user_password(token: str = Query(""), user_id: int = Query(...), password: str = Query("")):
-    if not PASSWORD_PATTERN.match(password):
+    if len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password):
         return vo(-2, "Password Invalid!")
 
     with tx() as conn:
@@ -195,13 +200,14 @@ def update_user_password(token: str = Query(""), user_id: int = Query(...), pass
         if not user:
             return vo(0, "User Not Exist")
 
-        exec_one(conn, "update users set password=:pwd where ID=:id", {"pwd": encrypt_md5(password), "id": user_id})
+        exec_one(conn, "update users set password=:pwd where ID=:id", {"pwd": hash_password(password), "id": user_id})
+        exec_one(conn, "delete from tokens where user_id=:id", {"id": user_id})
         return vo(1, "Successfully")
 
 
 @router.post("/deleteUser")
 def delete_user(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
             return vo(-2, "Login Error")
@@ -218,13 +224,23 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
             if in_charge and int(in_charge["c"]) > 0:
                 return vo(1, "User Actions Exists")
 
-        exec_one(conn, "delete from users where ID=:id", {"id": user_id})
+        params = {"id": user_id}
+        if any(fetch_one(conn, sql, params) for sql in (
+            "select 1 from records where user_id=:id limit 1",
+            "select 1 from waiting where user_id=:id limit 1",
+            "select 1 from actions where staff_user_id=:id limit 1",
+        )):
+            return vo(1, "该账号有关联球局记录，请停用账号")
+        for table in ("tokens", "equipment", "verifycode", "oauth_identities"):
+            exec_one(conn, f"delete from {table} where user_id=:id", params)
+        exec_one(conn, "delete from transfer where send_user_id=:id or receive_user_id=:id", params)
+        exec_one(conn, "delete from users where ID=:id", params)
         return vo(2, "Successfully")
 
 
 @router.post("/passUser")
 def pass_user(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")

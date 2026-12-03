@@ -6,9 +6,8 @@ module.exports = defineConfig({
     port: 8080,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8081/api',
-        changeOrigin: true,
-        pathRewrite: {'^/api' : '/'}
+        target: 'http://127.0.0.1:8081',
+        changeOrigin: true
       }
     }
   }

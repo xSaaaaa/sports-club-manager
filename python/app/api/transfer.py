@@ -34,7 +34,7 @@ def query_transfer(token: str = Query("")):
 
 @router.post("/transferRecord")
 def transfer_record(token: str = Query(""), record_id: int = Query(...), receive_user: str = Query("")):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
@@ -74,7 +74,7 @@ def transfer_record(token: str = Query(""), record_id: int = Query(...), receive
 
 @router.post("/acceptTransfer")
 def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
@@ -83,7 +83,11 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
         if not transfer:
             return vo(-1, "No Record")
 
-        if int(transfer.get("receive_user_id") or 0) == int(transfer.get("send_user_id") or 0) and int(user.get("state") or 0) != 2:
+        if int(user.get("state") or 0) not in (1, 2):
+            return vo(0, "Not Match")
+        if int(transfer["send_user_id"]) == int(user["id"]):
+            return vo(0, "Not Match")
+        if transfer["receive_user_id"] == transfer["send_user_id"] and int(user["state"]) != 2:
             return vo(0, "Not Match")
 
         if int(transfer.get("receive_user_id") or 0) != int(user["id"]) and int(transfer.get("receive_user_id") or 0) != int(transfer.get("send_user_id") or 0):
@@ -94,14 +98,15 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
             return vo(-1, "No Record")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if action:
-            in_action = fetch_one(
-                conn,
-                "select count(*) as c from records where user_id=:uid and action_id=:aid",
-                {"uid": user["id"], "aid": action["id"]},
-            )
-            if in_action and int(in_action["c"]) > 0 and int(record.get("user_id") or 0) != int(user["id"]):
-                return vo(1, "Repeated!")
+        if not action or int(action.get("state") or 0) != 3 or record["user_id"] != transfer["send_user_id"]:
+            return vo(0, "Not Match")
+        in_action = fetch_one(
+            conn,
+            "select 1 from records where user_id=:uid and action_id=:aid",
+            {"uid": user["id"], "aid": action["id"]},
+        )
+        if in_action:
+            return vo(1, "Repeated!")
 
         exec_one(
             conn,
@@ -114,7 +119,7 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
 
 @router.post("/refuseTransfer")
 def refuse_transfer(token: str = Query(""), transfer_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")

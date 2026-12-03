@@ -1,241 +1,78 @@
 <template>
-  <lay-container>
-    <lay-panel style="width: 750pt; margin-top: max(calc(50vh - 280pt), 20px);">
-        <h2 style="text-align: center; margin-bottom: 25px">Create an Action</h2>
-      <lay-form :model="actionInf" required style="width: 500px; margin-left: calc(375pt - 300px)">
-        <lay-form-item label="Name" style="margin-top: 15pt">
-          <lay-input v-model="actionInf.name"></lay-input>
-        </lay-form-item>
-        <lay-form-item label="Location">
-          <lay-input v-model="actionInf.place"></lay-input>
-        </lay-form-item>
-        <lay-form-item label="Date">
-          <lay-input v-model="actionInf.date"></lay-input>
-        </lay-form-item>
-        <lay-form-item label="Time">
-          <lay-input v-model="actionInf.time_range"></lay-input>
-        </lay-form-item>
-        <lay-form-item label="Maximum">
-          <lay-input-number v-model="actionInf.max_num" min="1" max="40"></lay-input-number>
-        </lay-form-item>
-        <lay-form-item label="Duty Stuff">
-          <lay-select v-model="actionInf.staff_user_id" placeholder="Select..." style="width: 210pt">
-            <template #header>
-              <div style="padding: 10px">
-                <lay-input placeholder="Name" prefix-icon="layui-icon-search" v-model="search_name" @input="onQueryNameChange"></lay-input>
-              </div>
-            </template>
-            <lay-select-option v-if="actionInf.staff_user_id === -1" :value="-1" label="Select"></lay-select-option>
-            <lay-select-option v-for="item in queryUserList" :value="item.id">{{item.name}}({{item.student_id}}, {{item.unsigned_num}} on Duty)</lay-select-option>
-            <template #footer>
-              <center v-if="queryUserList.length >= 5" style="font-size: 8pt">Display up to 5 records, please search for rest.</center>
-            </template>
-          </lay-select>
-        </lay-form-item>
-        <lay-form-item label="Wechat Group">
-          <div class="file-upload-wrapper">
-            <input type="file" id="file-upload" class="file-upload" @change="onFileChange" accept="image/*"/>
-            <label for="file-upload" class="file-upload-label"><lay-icon type="layui-icon-link"/> Upload QR Code</label>
-          </div>
-          &nbsp;&nbsp;<p style="font-size: 9pt; color: gray; margin-left: 130pt; margin-top: -18pt">*with automatic recognition</p>
-          <div v-if="decodedResult">
-            <div v-if="decodedResult !== '未識別到信息'" style="font-size: 10pt; margin-top: 8pt">QR Code is Uploaded:
-              <lay-button v-if="!qrcodeShow" size="xs" type="primary" @click="this.qrcodeShow = 1" prefix-icon="layui-icon-show">Preview</lay-button>
-              <lay-button v-else size="xs" type="danger" @click="this.qrcodeShow = 0" prefix-icon="layui-icon-reduce-circle" >Hide</lay-button>
-              <br/>
-              <lay-qrcode v-show="qrcodeShow" :text="actionInf.wechat_url"></lay-qrcode>
-            </div>
-            <div v-else style="font-size: 10pt; margin-top: 5pt">The QR code does not exist or is not recognized!</div>
-          </div>
-        </lay-form-item>
-        <lay-form-item label="Start Time">
-          <lay-date-picker type="datetime" v-model="actionInf.open_time" placeholder="Allowable-Verification Time" readonly allowClear></lay-date-picker>
-        </lay-form-item>
-        <lay-form-item label="Closed Time">
-          <lay-date-picker type="datetime" v-model="actionInf.close_time" placeholder="Allowable-Terminate Time" readonly allowClear></lay-date-picker>
-        </lay-form-item>
-        <div style="text-align: right; margin-top: 4px; margin-right: -18px">
-          <lay-button @click="onReset"><lay-icon type="layui-icon-refresh-one"/> Re-Enter</lay-button>&nbsp;
-          <lay-button type="primary" style="margin-right: 20px" @click="onSubmit" :disabled="disabled"><lay-icon type="layui-icon-add-circle-fine"/> Create</lay-button>
-        </div>
-      </lay-form>
-    </lay-panel>
-
-  </lay-container>
+  <main class="match-form">
+    <h1>创建球局</h1>
+    <lay-form :model="form">
+      <lay-form-item label="球局名称"><lay-input v-model="form.title" /></lay-form-item>
+      <lay-form-item label="场馆及场地"><lay-input v-model="form.place" placeholder="例：奥体中心 3 号场" /></lay-form-item>
+      <lay-form-item label="类型">
+        <lay-select v-model="form.format">
+          <lay-select-option v-for="format in formats" :key="format" :value="format" :label="format" />
+        </lay-select>
+      </lay-form-item>
+      <lay-form-item label="人数上限"><lay-input-number v-model="form.max_num" :min="1" :max="40" /></lay-form-item>
+      <lay-form-item label="开始时间"><input v-model="form.open_time" type="datetime-local" aria-label="开始时间" /></lay-form-item>
+      <lay-form-item label="结束时间"><input v-model="form.close_time" type="datetime-local" aria-label="结束时间" /></lay-form-item>
+      <lay-form-item label="组织者">
+        <lay-select v-model="form.staff_user_id" placeholder="选择组织者">
+          <template #header><lay-input v-model="search" placeholder="按姓名搜索" @input="loadStaff" /></template>
+          <lay-select-option v-for="member in staff" :key="member.id" :value="member.id" :label="member.name" />
+        </lay-select>
+      </lay-form-item>
+      <lay-form-item label="参考水平"><lay-input v-model="form.level" placeholder="例：2.5–3.0" /></lay-form-item>
+      <lay-form-item label="费用说明"><lay-input v-model="form.fee" placeholder="例：场地费现场均摊" /></lay-form-item>
+      <lay-form-item label="球局说明"><lay-textarea v-model="form.description" /></lay-form-item>
+      <lay-form-item label="报名规则"><lay-textarea v-model="form.rules" /></lay-form-item>
+      <lay-button type="primary" :disabled="busy" @click="save">保存草稿</lay-button>
+    </lay-form>
+  </main>
 </template>
 
 <script>
-import jsQR from 'jsqr';
-import Cookies from "js-cookie";
-import {layer} from "@layui/layui-vue";
+import Cookies from 'js-cookie';
+import { layer } from '@layui/layui-vue';
 
-  export default {
-    created() {
-      this.onQueryNameChange();
+export default {
+  data: () => ({
+    form: { title: '', place: '', format: '双打', max_num: 4, open_time: '', close_time: '',
+      staff_user_id: null, level: '', fee: '', description: '', rules: '' },
+    formats: ['单打', '双打', '自由练球'], staff: [], search: '', busy: false
+  }),
+  created() { this.loadStaff(); },
+  methods: {
+    async loadStaff() {
+      const body = new URLSearchParams({ token: Cookies.get('admin_token'), name: this.search });
+      try {
+        const { data } = await this.$http.post('/member/queryStaffMembers', body);
+        if (data.status < 0) return this.$clear();
+        this.staff = data.data;
+      } catch { layer.msg('无法加载组织者'); }
     },
-    data() {
-      return {
-        actionInf: {
-          name: '',
-          place: '',
-          date: '',
-          time_range: '',
-          max_num: 4,
-          wechat_url: '',
-          staff_user_id: -1,
-          open_time: '',
-          close_time: ''
-        },
-        decodedResult: '',
-        search_name: '',
-        disabled: false,
-        qrcodeShow: 0,
-        queryUserList: []
-      };
-    },
-    methods: {
-      onQueryNameChange(){
-        this.$http.post(`/member/queryStaffMembers?token=${Cookies.get('token')}&name=${encodeURIComponent(this.search_name)}&select_id=${this.actionInf.staff_user_id}`)
-            .then(res => {
-              if(res.status !== 200){
-                layer.msg('System Error', {icon: 2, time: 1500});
-                this.loading = false;
-                return;
-              }
-              // console.log(res.data.data);
-              if(res.data.status < 0){
-                this.$clear();
-                this.loading = false;
-                return;
-              }
-              this.queryUserList = res.data.data;
-            })
-            .catch(error => {
-              layer.msg('Internet Error!', {icon: 2, time: 1500});
-              this.loading = false;
-            })
-      },
-      onReset(){
-        this.actionInf.staff_user_id = -1;
-        this.actionInf.open_time = '';
-        this.actionInf.close_time = '';
-        this.actionInf.name = '';
-        this.actionInf.place = '';
-        this.actionInf.time_range = '';
-        this.actionInf.max_num = 4;
-        this.actionInf.date = '';
-        this.decodedResult = '';
-        this.actionInf.wechat_url = '';
-      },
-      onSubmit(){
-        if(this.actionInf.name === '' || this.actionInf.place === '' || this.actionInf.time_range === '' || this.actionInf.date === ''){
-          layer.msg('Action information needs to be filled out completely', {icon: 7, time: 1500});
-          return;
-        }
-        if(this.actionInf.wechat_url === ''){
-          layer.msg('Please set up an wechat contact group', {icon: 7, time: 1500});
-          return;
-        }
-        if(this.actionInf.staff_user_id === -1){
-          layer.msg('Please designate a duty stuff for the action.', {icon: 7, time: 1500});
-          return;
-        }
-        if(this.actionInf.open_time === '' || this.actionInf.close_time === ''){
-          layer.msg('You need to specify the open and closed times.', {icon: 7, time: 1500});
-          return;
-        }
-        this.disabled = true;
-        this.$http.post(`/action/create?token=${Cookies.get('token')}&title=${encodeURIComponent(this.actionInf.name)}&place=${encodeURIComponent(this.actionInf.place)}
-&time_range=${encodeURIComponent(this.actionInf.time_range)}&date=${encodeURIComponent(this.actionInf.date)}&max_num=${encodeURIComponent(this.actionInf.max_num)}&close_time=${encodeURIComponent(this.actionInf.close_time)}
-&wechat_url=${encodeURIComponent(this.actionInf.wechat_url)}&staff_user_id=${encodeURIComponent(this.actionInf.staff_user_id)}&open_time=${encodeURIComponent(this.actionInf.open_time)}`)
-            .then(res =>{
-              if(res.status !== 200){
-                this.disabled = false;
-                layer.msg("System Error", {icon: 2, time: 1500});
-                return;
-              }
-              if(res.data.status === -2)
-                this.$clear();
-              if(res.data.status === -1){
-                this.disabled = false;
-                layer.msg("The current Duty Stuff account has been deleted, please reassign it and try again.", {icon: 7, time: 1500});
-                return;
-              }
-              if(res.data.status === 0){
-                this.disabled = false;
-                layer.msg("The current Duty Stuff account has been de-authorized, please reassign it and try again.", {icon: 7, time: 1500});
-                return;
-              }
-              layer.msg("Successful Creation Action", {icon: 1, time: 1500});
-              this.$router.push({path:'/main/action'});
-            })
-            .catch(res =>{
-              this.disabled = false;
-              layer.msg("Internet Error", {icon: 2, time: 1500});
-            })
-        this.disabled = true;
-      },
-      onFileChange(event) {
-        const file = event.target.files[0];
-        if (file) {
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            const image = new Image();
-            image.src = e.target.result;
-            image.onload = () => {
-              this.decodeQRCode(image);
-            };
-          };
-          reader.readAsDataURL(file);
-        }
-      },
-      decodeQRCode(image) {
-        this.qrcodeShow = false;
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-        canvas.width = image.width;
-        canvas.height = image.height;
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-        const decodedResult = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: 'dontInvert',
-        });
-        if (decodedResult) {
-          this.decodedResult = decodedResult.data;
-          this.actionInf.wechat_url = decodedResult.data;
-        } else {
-          this.decodedResult = '未識別到信息';
-          this.actionInf.wechat_url = '';
-        }
-      },
+    async save() {
+      const form = this.form;
+      if (!form.title.trim() || !form.place.trim() || !form.staff_user_id || !form.open_time || form.open_time >= form.close_time) {
+        layer.msg('请填写球局名称、场地、组织者和有效的起止时间');
+        return;
+      }
+      this.busy = true;
+      const body = new URLSearchParams({
+        ...form, token: Cookies.get('admin_token'),
+        date: form.open_time.slice(0, 10), time_range: form.open_time.slice(11) + ' – ' + form.close_time.slice(11)
+      });
+      try {
+        const { data } = await this.$http.post('/action/create', body);
+        if (data.status === -2) return this.$clear();
+        if (data.status !== 1) return layer.msg('组织者账号不可用');
+        layer.msg('草稿已保存');
+        await this.$router.push('/main/action');
+      } catch (error) { layer.msg(error.response?.data?.detail || '保存失败，请重试'); }
+      finally { this.busy = false; }
     }
-  };
+  }
+};
 </script>
 
-<style>
-.file-upload-wrapper {
-  position: relative;
-  overflow: hidden;
-  display: inline-block;
-}
-
-.file-upload {
-  position: absolute;
-  font-size: 100px;
-  opacity: 0;
-  right: 0;
-  top: 0;
-}
-
-.file-upload-label {
-  background-color: dodgerblue;
-  color: white;
-  padding: 10px 20px;
-  display: inline-block;
-  cursor: pointer;
-}
-
-.file-upload-label:hover {
-  background-color: black;
-}
+<style scoped>
+.match-form { max-width: 660px; margin: 24px auto; padding: clamp(16px, 4vw, 32px); background: #fff; border: 1px solid #d9e3d7; border-radius: 12px; }
+.match-form h1 { font-size: 24px; margin-bottom: 24px; }
+.match-form input[type="datetime-local"] { max-width: 100%; min-height: 36px; border: 1px solid #cad8c8; border-radius: 4px; padding: 4px 8px; }
 </style>

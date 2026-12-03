@@ -8,13 +8,13 @@
         </div>
         <div style="width: calc(60% - 30pt); margin-top: 10px;">
           <lay-breadcrumb style="padding-left: 25pt">
-            <lay-breadcrumb-item title="Home"></lay-breadcrumb-item>
+            <lay-breadcrumb-item title="首页"></lay-breadcrumb-item>
           </lay-breadcrumb>
         </div>
         <div style="width: calc(100% - 30pt); margin-top: 55px">
           <lay-row space="10">
             <lay-col md="16">
-              <p style="font-size: 23pt; color: dimgray; padding-left: 70pt">Club Admin Dashboard</p>
+              <p style="font-size: 23pt; color: dimgray; padding-left: 70pt">常网俱乐部 · 管理后台</p>
               <p style="font-size: 15pt; color: #16b9a9; padding-left: 70pt; margin-top: 15pt;">
                 Welcome to the Sports Club Management System — Admin Backstage
               </p>
@@ -117,12 +117,12 @@
       <center>
         <lay-panel style="margin-top: 15pt; width: 85%; text-align: center;" :border="true">
           <lay-descriptions v-if="userInf != null" :border="true" size="md" number="1" style="margin-top: -12pt">
-            <lay-descriptions-item label="Username" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.username}}</lay-descriptions-item>
-            <lay-descriptions-item label="Name" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.name}}</lay-descriptions-item>
-            <lay-descriptions-item label="Student ID" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.student_id}}</lay-descriptions-item>
-            <lay-descriptions-item label="Phone" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.phone}}</lay-descriptions-item>
-            <lay-descriptions-item label="Wechat ID" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.wechat_id}}</lay-descriptions-item>
-            <lay-descriptions-item label="Email" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.email === '' ? 'Not Registered' : userInf.email}}</lay-descriptions-item>
+            <lay-descriptions-item label="账号" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.username}}</lay-descriptions-item>
+            <lay-descriptions-item label="姓名" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.name}}</lay-descriptions-item>
+            <lay-descriptions-item label="会员编号" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.student_id}}</lay-descriptions-item>
+            <lay-descriptions-item label="手机号" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.phone}}</lay-descriptions-item>
+            <lay-descriptions-item label="微信号" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.wechat_id}}</lay-descriptions-item>
+            <lay-descriptions-item label="邮箱" span="3" labelStyle="width: 30%;" align="center" labelAlign="center"> {{userInf.email === '' ? 'Not Registered' : userInf.email}}</lay-descriptions-item>
           </lay-descriptions>
         </lay-panel>
       </center>
@@ -158,7 +158,7 @@ import Cookies from "js-cookie";
 export default {
   created() {
     this.loading = true;
-    this.$http.post('/member/queryInboxData?token=' + Cookies.get("token"))
+    this.$http.post('/member/queryInboxData?token=' + Cookies.get("admin_token"))
     .then(response => {
       this.loading = false;
       if(response.status !== 200){

@@ -1,51 +1,42 @@
 <template>
-  <VCode :show="verifyCodeShow"
-         slider-text="Drag Slider to Complete Puzzle"
-         fail-text="Verification Failed, Please Try Again"
-         success-text="Verification Passed"
-         :range="5"
-         @success="onVerifyCodeSuccess"
-         @close="onVerifyCodeClose"
-         z-index="10000"
-  />
-  <lay-layer v-model="changePasswordShow" title="Password Setting" :area="['500px', '320px']" z-index="1000">
+  <lay-layer v-model="changePasswordShow" title="修改密码" :area="['500px', '320px']" z-index="1000">
     <div style="padding: 20px;">
       <lay-form :model="changeInf" required>
-        <lay-form-item label="Origin Password" prop="password" label-width="130px">
+        <lay-form-item label="当前密码" prop="password" label-width="130px">
           <lay-input v-model="changeInf.ori_pass" type="password">></lay-input>
         </lay-form-item>
-        <lay-form-item label="New Password" prop="password" label-width="130px">
+        <lay-form-item label="新密码" prop="password" label-width="130px">
           <lay-input v-model="changeInf.new_pass" type="password">></lay-input>
         </lay-form-item>
-        <lay-form-item label="Password Comfirm" prop="password" label-width="130px">
+        <lay-form-item label="确认密码" prop="password" label-width="130px">
           <lay-input v-model="changeInf.cfm_pass" type="password">></lay-input>
         </lay-form-item>
         <div style="text-align: right">
-          <lay-button style="margin-top: 10px;" @click="this.changePasswordShow = false"><lay-icon type="layui-icon-close"/> Cancel</lay-button>
-          <lay-button type="primary" style="margin-top: 10px; " @click="onVerifyCodeCall(1)"><lay-icon type="layui-icon-release"/> Submit</lay-button>
+          <lay-button style="margin-top: 10px;" @click="this.changePasswordShow = false"><lay-icon type="layui-icon-close"/> 取消</lay-button>
+          <lay-button type="primary" style="margin-top: 10px; " @click="onVerifyCodeCall(1)"><lay-icon type="layui-icon-release"/> 提交</lay-button>
         </div>
       </lay-form>
     </div>
   </lay-layer>
 
-  <lay-layer v-model="updateContactShow" title="Connection Update" :area="['500px', '375px']" z-index="1000">
+  <lay-layer v-model="updateContactShow" title="修改联系方式" :area="['500px', '375px']" z-index="1000">
     <div style="padding: 20px;">
       <lay-form :model="changeInf">
-        <lay-form-item label="Password" prop="password" required>
+        <lay-form-item label="密码" prop="password" required>
           <lay-input v-model="changeInf.ori_pass" type="password">></lay-input>
         </lay-form-item>
-        <lay-form-item label="Phone" prop="text" required>
+        <lay-form-item label="手机号" prop="text" required>
           <lay-input v-model="changeInf.phone" type="test">></lay-input>
         </lay-form-item>
-        <lay-form-item label="Wechat ID" prop="text" required>
+        <lay-form-item label="微信号" prop="text" required>
           <lay-input v-model="changeInf.wechat_id" type="text">></lay-input>
         </lay-form-item>
-        <lay-form-item label="Email" prop="text">
+        <lay-form-item label="邮箱" prop="text">
           <lay-input v-model="changeInf.email" type="text">></lay-input>
         </lay-form-item>
         <div style="text-align: right">
-          <lay-button style="margin-top: 10px;" @click="this.updateContactShow = false"><lay-icon type="layui-icon-close"/> Cancel</lay-button>
-          <lay-button type="primary" style="margin-top: 10px; " @click="onVerifyCodeCall(2)"><lay-icon type="layui-icon-release"/> Submit</lay-button>
+          <lay-button style="margin-top: 10px;" @click="this.updateContactShow = false"><lay-icon type="layui-icon-close"/> 取消</lay-button>
+          <lay-button type="primary" style="margin-top: 10px; " @click="onVerifyCodeCall(2)"><lay-icon type="layui-icon-release"/> 提交</lay-button>
         </div>
       </lay-form>
     </div>
@@ -56,15 +47,15 @@
       <lay-row space="3">
         <lay-col md="10">
           <h3>
-            &nbsp;&nbsp; <lay-avatar :src="require('@/assets/badminton.png')" radius></lay-avatar>&nbsp;Club Admin Dashboard &nbsp;
+            &nbsp;&nbsp; <lay-avatar :src="require('../../public/club.svg')" radius></lay-avatar>&nbsp;常网俱乐部 · 管理后台 &nbsp;
           </h3>
         </lay-col>
         <lay-col md="14" style="text-align: right; margin-top: 0px;">
-          Welcome, {{this.userInf.name}}!&nbsp;
+          你好，{{this.userInf.name}}&nbsp;
           <lay-button-group style="margin-top: -3px;">
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(2)"><lay-icon type="layui-icon-cellphone"/> Connection Update </lay-button>
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(1)"><lay-icon type="layui-icon-password"/> Password Setting </lay-button>
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="logout"><lay-icon type="layui-icon-logout"/> Logout </lay-button>
+            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(2)"><lay-icon type="layui-icon-cellphone"/> 修改联系方式 </lay-button>
+            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(1)"><lay-icon type="layui-icon-password"/> 修改密码 </lay-button>
+            <lay-button border-style="dashed" style="color: white" size="xs" @click="logout"><lay-icon type="layui-icon-logout"/> 退出登录 </lay-button>
           </lay-button-group>
           &nbsp;&nbsp;&nbsp;&nbsp;
         </lay-col>
@@ -74,42 +65,42 @@
       <lay-side>
         <lay-menu v-model:selected-key="selectedKey" inverted="true" v-model:openKeys="openKeys" :tree="true" @change-selected-key="onMenuClicked">
           <lay-menu-item id="1">
-            <lay-icon type="layui-icon-home"/> Home
+            <lay-icon type="layui-icon-home"/> 首页
           </lay-menu-item>
           <lay-sub-menu id="A">
             <template #title>
-              <lay-icon type="layui-icon-username"/> Accounts
+              <lay-icon type="layui-icon-username"/> 会员账号
             </template>
             <lay-menu-item id="2">
-              <lay-icon type="layui-icon-user"/> Management
+              <lay-icon type="layui-icon-user"/> 管理
             </lay-menu-item>
             <lay-menu-item id="3">
-              <lay-icon type="layui-icon-vercode"/> Verification
+              <lay-icon type="layui-icon-vercode"/> 审核
             </lay-menu-item>
             <lay-menu-item id="4">
-              <lay-icon type="layui-icon-face-cry"/> Dishonesty
+              <lay-icon type="layui-icon-face-cry"/> 缺席管理
             </lay-menu-item>
           </lay-sub-menu>
           <lay-sub-menu id="B">
             <template #title>
-              <lay-icon type="layui-icon-template"/> Actions
+              <lay-icon type="layui-icon-template"/> 球局
             </template>
             <lay-menu-item id="5">
-              <lay-icon type="layui-icon-addition"/> Creation
+              <lay-icon type="layui-icon-addition"/> 创建球局
             </lay-menu-item>
             <lay-menu-item id="6">
-              <lay-icon type="layui-icon-app"/> Management
+              <lay-icon type="layui-icon-app"/> 管理
             </lay-menu-item>
           </lay-sub-menu>
           <lay-sub-menu id="C">
             <template #title>
-              <lay-icon type="layui-icon-template-one"/> Records
+              <lay-icon type="layui-icon-template-one"/> 记录
             </template>
             <lay-menu-item id="7">
-              <lay-icon type="layui-icon-form"/> Participation
+              <lay-icon type="layui-icon-form"/> 出场记录
             </lay-menu-item>
             <lay-menu-item id="8">
-              <lay-icon type="layui-icon-log"/> Duties
+              <lay-icon type="layui-icon-log"/> 组织记录
             </lay-menu-item>
           </lay-sub-menu>
         </lay-menu>
@@ -129,7 +120,7 @@ export default {
   setup(){
   },
   created() {
-    this.$http.post('/user/verify?token='+Cookies.get('token'))
+    this.$http.post('/user/verify?token='+Cookies.get('admin_token'))
         .then(response => {
           this.userInf = response.data.data;
         })
@@ -188,8 +179,8 @@ export default {
   },
   methods:{
     logout(){
-      this.$http.post('/user/logout?token='+Cookies.get('token')).then(function (a){}).catch(function(a){});
-      Cookies.remove('token');
+      this.$http.post('/user/logout?token='+Cookies.get('admin_token')).then(function (a){}).catch(function(a){});
+      Cookies.remove('admin_token');
       layer.msg('Logout Successfully!', {time: 1500});
       this.$router.push('/login');
     },
@@ -211,7 +202,7 @@ export default {
               {icon:7, time: 1500});
           return;
         }
-        const token = Cookies.get('token');
+        const token = Cookies.get('admin_token');
         this.$http.post(`/user/password?token=${token}&origin_pass=${encodeURIComponent(this.changeInf.ori_pass)}&new_pass=${encodeURIComponent(this.changeInf.new_pass)}`)
             .then(response =>{
               if(response.data.status <= 0){
@@ -230,11 +221,11 @@ export default {
             })
             .catch(error =>{
               // console.log(error);
-              layer.msg('Internet Error', {icon: 2, time: 1500});
+              layer.msg('网络错误', {icon: 2, time: 1500});
             });
       }
       if(this.verifyEventId === 2){
-        const token = Cookies.get('token');
+        const token = Cookies.get('admin_token');
         this.$http.post(`/user/contact?token=${token}&origin_pass=${encodeURIComponent(this.changeInf.ori_pass)}&email=${encodeURIComponent(this.changeInf.email)}&phone=${encodeURIComponent(this.changeInf.phone)}&wechat_id=${encodeURIComponent(this.changeInf.wechat_id)}`)
             .then(response =>{
               if(response.data.status <= 0){
@@ -259,7 +250,7 @@ export default {
             })
             .catch(error =>{
               // console.log(error);
-              layer.msg('Internet Error', {icon: 2, time: 1500});
+              layer.msg('网络错误', {icon: 2, time: 1500});
             });
       }
     },
@@ -292,7 +283,7 @@ export default {
           return;
         }
       }
-      this.verifyCodeShow = true;
+      this.onVerifyCodeSuccess();
     },
     onEventCall(value){
       if(value === 1){

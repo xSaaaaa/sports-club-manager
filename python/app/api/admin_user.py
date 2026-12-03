@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 
 from ..db import exec_one, fetch_one, tx
 from ..response import vo
-from ..utils import PASSWORD_PATTERN, encrypt_md5
+from ..utils import hash_password, password_matches, PASSWORD_PATTERN
 from .common import login_common, token_verify_admin
 
 router = APIRouter(prefix="/admin/api/user", tags=["admin-user"])
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/admin/api/user", tags=["admin-user"])
 
 @router.post("/login")
 def admin_login(username: str = Query(""), password: str = Query("")):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, token_value = login_common(conn, username, password, admin=True)
         return vo(status, token_value if status == 0 else None)
 
@@ -26,18 +26,17 @@ def verify(token: str = Query("")):
 
 @router.post("/password")
 def change_password(token: str = Query(""), origin_pass: str = Query(""), new_pass: str = Query("")):
-    if not PASSWORD_PATTERN.match(new_pass):
+    if len(new_pass) > 128 or not PASSWORD_PATTERN.fullmatch(new_pass):
         return vo(-2, "Password Invalid!")
 
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user_view = token_verify_admin(conn, token)
         if status <= 0 or not user_view:
             return vo(status, "Token or Account Error.")
 
-        origin_md5 = encrypt_md5(origin_pass)
-        new_md5 = encrypt_md5(new_pass)
+        new_md5 = hash_password(new_pass)
         correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or correct.get("password") != origin_md5:
+        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
             return vo(1, "Origen Password Error.")
 
         rc = exec_one(conn, "update users set password=:pwd where ID=:uid", {"pwd": new_md5, "uid": user_view["id"]})
@@ -59,9 +58,8 @@ def contact(
         if status <= 0 or not user_view:
             return vo(status, "Token or Account Error.")
 
-        origin_md5 = encrypt_md5(origin_pass)
         correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or correct.get("password") != origin_md5:
+        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
             return vo(1, "Origen Password Error.")
 
         rc = exec_one(
@@ -77,7 +75,7 @@ def contact(
 @router.post("/logout")
 def logout(token: str = Query("")):
     # Java returns int
-    with tx() as conn:
+    with tx(write=True) as conn:
         exists = fetch_one(conn, "select count(*) as c from tokens where tokens.token=:token", {"token": token})
         if not exists or int(exists["c"]) == 0:
             return -1

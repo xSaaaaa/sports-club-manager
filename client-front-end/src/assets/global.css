@@ -1,5 +1,32 @@
-body, html {
-    background-color: #F5F5F5; /* 浅蓝色 */
-    margin: 0;
-    padding: 0;
+:root {
+    --club-green: #163d2c;
+    --club-light: #eef3e9;
+    --club-lime: #dcf478;
+    --van-primary-color: #24553c;
+    --van-success-color: #24553c;
+    --van-nav-bar-background: #163d2c;
+    --van-nav-bar-title-text-color: #fff;
+    --van-nav-bar-text-color: #fff;
+    --van-tabbar-item-active-color: #24553c;
+    --van-tabbar-item-active-background: #eef3e9;
+}
+body, html { margin: 0; color: #163023; background: #f6f8f3; font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+a { color: #24553c; }
+.welcome { max-width: 1200px; margin: clamp(20px, 6vw, 80px) auto; padding: 0 20px; display: grid; }
+.welcome-photo { min-height: 220px; background: var(--club-green) url('./club-court.webp') center / cover; border-radius: 18px 18px 0 0; }
+.welcome-content { background: #fff; padding: clamp(24px, 5vw, 64px); border-radius: 0 0 18px 18px; border: 1px solid #d9e3d7; }
+.wordmark { display: flex; align-items: center; gap: 12px; font-weight: 650; }
+.welcome h1 { font-size: clamp(2rem, 5vw, 4rem); margin: 24px 0 12px; line-height: 1.1; }
+.welcome p { line-height: 1.7; color: #4c6355; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.club-button { padding: 12px 18px; border: 1px solid #cad8c8; border-radius: 8px; font-weight: 650; }
+.club-button.primary { color: var(--club-green); background: var(--club-lime); border-color: var(--club-lime); }
+.auth-card { box-sizing: border-box; width: min(100% - 32px, 440px); margin: clamp(24px, 9vw, 90px) auto; padding: clamp(20px, 5vw, 36px); background: #fff; border: 1px solid #d9e3d7; border-radius: 16px; }
+.auth-card > img { display: block; margin: 26px 0 0; }
+.auth-card button { margin-top: 18px; }
+.auth-card nav { display: flex; gap: 20px; margin-top: 24px; }
+@media (min-width: 760px) {
+    .welcome { grid-template-columns: 1.15fr 1fr; min-height: 500px; }
+    .welcome-photo { border-radius: 18px 0 0 18px; }
+    .welcome-content { border-radius: 0 18px 18px 0; display: flex; flex-direction: column; justify-content: center; }
 }

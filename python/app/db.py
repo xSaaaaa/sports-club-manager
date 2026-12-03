@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.engine import Connection, Engine, URL
 
 from .settings import settings
+from .utils import encrypt_md5, hash_password
 
 
 def _build_engine() -> Engine:
@@ -14,20 +15,20 @@ def _build_engine() -> Engine:
     if settings.is_sqlite:
         return create_engine(
             settings.sqlalchemy_url,
-            connect_args={"check_same_thread": False},
+            connect_args={"check_same_thread": False, "timeout": 15},
+            hide_parameters=True,
         )
     return create_engine(
-        settings.sqlalchemy_url,
+        URL.create("mysql+pymysql", username=settings.db_user, password=settings.db_password,
+                   host=settings.db_host, port=settings.db_port, database=settings.db_name,
+                   query={"charset": "utf8mb4"}),
         pool_pre_ping=True,
         pool_recycle=3600,
+        hide_parameters=True,
     )
 
 
 engine: Engine = _build_engine()
-
-# Dialect flag for SQL compatibility helpers.
-DB_IS_SQLITE: bool = settings.is_sqlite
-
 
 def sql_binary(col: str) -> str:
     """Return SQL fragment for case-sensitive comparison.
@@ -35,7 +36,7 @@ def sql_binary(col: str) -> str:
     MySQL utf8mb4_0900_ai_ci is case-insensitive → wrap with BINARY.
     SQLite TEXT is natively case-sensitive → no wrapping needed.
     """
-    if DB_IS_SQLITE:
+    if engine.dialect.name == "sqlite":
         return col
     return f"BINARY {col}"
 
@@ -45,9 +46,41 @@ def _init_sqlite_schema() -> None:
     from .db_schema import SCHEMA_DDL
 
     with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
         for statement in SCHEMA_DDL:
-            with suppress(Exception):
-                conn.execute(text(statement))
+            conn.execute(text(statement))
+        migrate_tennis(conn)
+        legacy = ("e16a0b342f7858669d605b120684254c", encrypt_md5("admin"))
+        conn.exec_driver_sql(
+            "DELETE FROM tokens WHERE user_id IN (SELECT id FROM users WHERE username='admin' AND password IN (?, ?))",
+            legacy,
+        )
+        conn.exec_driver_sql(
+            "UPDATE users SET password='' WHERE username='admin' AND password IN (?, ?)", legacy,
+        )
+        if settings.bootstrap_admin_password:
+            if len(settings.bootstrap_admin_password) < 16:
+                raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must be at least 16 characters")
+            conn.execute(text(
+                "INSERT INTO users(username,password,name,state) VALUES ('admin',:pwd,'管理员',4) "
+                "ON CONFLICT(username) DO UPDATE SET password=excluded.password "
+                "WHERE users.password='' AND users.state=4"
+            ), {"pwd": hash_password(settings.bootstrap_admin_password)})
+        if settings.production and not conn.exec_driver_sql(
+            "SELECT 1 FROM users WHERE state>=4 AND password LIKE 'scrypt$%' LIMIT 1"
+        ).first():
+            raise RuntimeError("Initialize a strong administrator password before starting production")
+
+
+def migrate_tennis(conn: Connection) -> None:
+    from .db_schema import TENNIS_COLUMNS, TENNIS_DDL
+
+    columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(actions)")}
+    for column in TENNIS_COLUMNS:
+        if column not in columns:
+            conn.exec_driver_sql(f"ALTER TABLE actions ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+    for statement in TENNIS_DDL:
+        conn.exec_driver_sql(statement)
 
 
 if settings.is_sqlite:
@@ -55,9 +88,29 @@ if settings.is_sqlite:
 
 
 @contextmanager
-def tx() -> Iterator[Connection]:
-    with engine.begin() as conn:
-        yield conn
+def tx(*, write: bool = False) -> Iterator[Connection]:
+    with engine.connect() as conn:
+        if not write:
+            with conn.begin():
+                yield conn
+            return
+        if conn.dialect.name == "sqlite":
+            with conn.begin():
+                conn.exec_driver_sql("BEGIN IMMEDIATE")
+                yield conn
+            return
+
+        lock_name = f"cztc:{settings.db_name}"[:64]
+        acquired = conn.execute(text("SELECT GET_LOCK(:name, 10)"), {"name": lock_name}).scalar()
+        conn.commit()
+        if acquired != 1:
+            from fastapi import HTTPException
+            raise HTTPException(503, "球局正在更新，请稍后重试")
+        try:
+            with conn.begin():
+                yield conn
+        finally:
+            conn.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": lock_name})
 
 
 def fetch_one(conn: Connection, sql: str, params: dict | None = None) -> dict | None:

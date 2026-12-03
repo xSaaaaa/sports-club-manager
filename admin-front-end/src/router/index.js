@@ -8,27 +8,20 @@ import 'nprogress/nprogress.css'
 
 const Service = Axios.create({
   baseURL: "/admin/api",
-  timeout: 2000,
-  retry: 3
+  timeout: 8000
 });
 
-Service.interceptors.response.use(undefined, function axiosRetryInterceptor(err) {
-  const config = err.config;
-  if (config && config.retry) {
-    config.__retryCount = config.__retryCount || 0;
-    if (config.__retryCount >= config.retry) {
-      return Promise.reject(err);
+// Move legacy API parameters into the POST body before the browser sends them.
+Service.interceptors.request.use(config => {
+    if (config.method === 'post' && config.url.includes('?')) {
+        const index = config.url.indexOf('?');
+        config.data = new URLSearchParams(config.url.slice(index + 1).replace(/\s*\n\s*/g, ''));
+        config.url = config.url.slice(0, index);
     }
-    config.__retryCount += 1;
-    const backoff = new Promise(function(resolve) {
-      setTimeout(resolve, config.__retryCount * 1000);
-    });
-    return backoff.then(function() {
-      return Service(config);
-    });
-  }
-  return Promise.reject(err);
+    return config;
 });
+
+
 
 const routes = [
   { path: '',
@@ -37,49 +30,49 @@ const routes = [
     path: '/main',
     name: 'home',
     component: HomeView,
-    meta:{title: "Club Admin"},
+    meta:{title: "常网俱乐部后台"},
     children:[
       { path: '',
         redirect: '/main/inbox'},
       {
         path: '/main/inbox',
         component: () => import('@/views/Inbox.vue'),
-        meta: {title: 'Club Admin - Home'},
+        meta: {title: '常网俱乐部后台 · 首页'},
       },
       {
         path: '/main/user/',
         component: () => import('@/views/UserList.vue'),
-        meta: {title: 'Club Admin - Account Management', keepAlive: false},
+        meta: {title: '常网俱乐部后台 · 会员管理', keepAlive: false},
       },
       {
         path: '/main/user/approve',
         component: () => import('@/views/UserReviewList.vue'),
-        meta: {title: 'Club Admin - Account Verification'},
+        meta: {title: '常网俱乐部后台 · 会员审核'},
       },
       {
         path: '/main/user/credit',
         component: () => import('@/views/UserUnsignedList.vue'),
-        meta: {title: 'Club Admin - Dishonesty'},
+        meta: {title: '常网俱乐部后台 · 缺席管理'},
       },
       {
         path: '/main/action/create',
         component: () => import('@/views/ActionCreate.vue'),
-        meta: {title: 'Club Admin - Action Creation'},
+        meta: {title: '常网俱乐部后台 · 创建球局'},
       },
       {
         path: '/main/action',
         component: () => import('@/views/ActionList.vue'),
-        meta: {title: 'Club Admin - Actions Management'},
+        meta: {title: '常网俱乐部后台 · 球局管理'},
       },
       {
         path: '/main/records',
         component: () => import('@/views/RecordsList.vue'),
-        meta: {title: 'Club Admin - Participation Records'},
+        meta: {title: '常网俱乐部后台 · 出场记录'},
       },
       {
         path: '/main/records/worker',
         component: () => import('@/views/WorkRecordsList.vue'),
-        meta: {title: 'Club Admin - Duties Records'},
+        meta: {title: '常网俱乐部后台 · 组织记录'},
       }
     ]
   },
@@ -87,12 +80,12 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Login.vue'),
-    meta:{title: "Club Admin - Login"}
+    meta:{title: "常网俱乐部后台 · 登录"}
   },
   {
     path: '/:catchAll(.*)',
     name: '404',
-    meta: {title: '404 Not Found'},
+    meta: {title: '页面找不到'},
     component: () => import('../views/404.vue')
   }
 ]
@@ -105,31 +98,31 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
   NProgress.start();
   if(to.name !== '404') {
-    if(to.name !== 'Login' && Cookies.get('token') === undefined) {
+    if(to.name !== 'Login' && Cookies.get('admin_token') === undefined) {
       if(from.name !== 'Login' && from.path !== '/'){
-        layer.msg( "Current account has been logged out, please login again");
+        layer.msg( "请重新登录");
       }
       next('/login');
     }
-    if(Cookies.get('token') !== undefined){
+    if(Cookies.get('admin_token') !== undefined){
       try{
-        const response = await Service.post('/user/verify?token=' + Cookies.get('token'));
+        const response = await Service.post('/user/verify?token=' + Cookies.get('admin_token'));
         if(response.status !== 200){
-          layer.msg("The status changed, please login again");
-          Cookies.remove('token');
+          layer.msg("账号状态已变更，请重新登录");
+          Cookies.remove('admin_token');
           next('/login');
         }
         if(response.data.status <= 0){
-          layer.msg("The status changed, please login again");
-          Cookies.remove('token');
+          layer.msg("账号状态已变更，请重新登录");
+          Cookies.remove('admin_token');
           next('/login');
         }
         if(to.name === 'Login' && response.data.status > 0)
           next('/main');
       }
       catch (error) {
-        layer.msg("Internet Error", {icon: 2});
-        Cookies.remove('token');
+        layer.msg("网络错误", {icon: 2});
+        Cookies.remove('admin_token');
         next('/login');
       }
     }

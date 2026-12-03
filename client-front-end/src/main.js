@@ -4,39 +4,31 @@ import App from './App.vue'
 import router from './router'
 import store from './store'
 import VueQrcode from 'vue-qrcode'
-import Vcode from 'vue3-puzzle-vcode'
 import QrReader from 'vue3-qr-reader'
 import Cookies from 'js-cookie'
 import axios from 'axios'
-import FingerprintJS from '@fingerprintjs/fingerprintjs'
 
-import '@/assets/global.css'
 import 'vant/lib/index.css'
+import '@/assets/global.css'
 
 
-axios.defaults.timeout = 2000
+axios.defaults.timeout = 8000
 // axios.defaults.baseURL = 'https://api.your-club.com/api'
 // axios.defaults.baseURL = 'http://localhost:8081/api'
 axios.defaults.baseURL = "/api"
-axios.defaults.retry = 3;
 
-axios.interceptors.response.use(undefined, function axiosRetryInterceptor(err) {
-    const config = err.config;
-    if (config && config.retry) {
-        config.__retryCount = config.__retryCount || 0;
-        if (config.__retryCount >= config.retry) {
-            return Promise.reject(err);
-        }
-        config.__retryCount += 1;
-        const backoff = new Promise(function(resolve) {
-            setTimeout(resolve, config.__retryCount * 1000);
-        });
-        return backoff.then(function() {
-            return axios(config);
-        });
+
+// Move legacy API parameters into the POST body before the browser sends them.
+axios.interceptors.request.use(config => {
+    if (config.method === 'post' && config.url.includes('?')) {
+        const index = config.url.indexOf('?');
+        config.data = new URLSearchParams(config.url.slice(index + 1).replace(/\s*\n\s*/g, ''));
+        config.url = config.url.slice(0, index);
     }
-    return Promise.reject(err);
+    return config;
 });
+
+
 
 
 const app = createApp(App)
@@ -45,23 +37,9 @@ const app = createApp(App)
     .use(Vant)
     .use(Cookies)
     .use(QrReader)
-    .component('Vcode', Vcode)
     .component('vue-qrcode', VueQrcode)
 
 app.config.globalProperties.$http = axios
-app.config.globalProperties.$finger = async function(){
-    const fpPromise = await FingerprintJS.load();
-    const result = await fpPromise.get();
-    // Exclude a couple components
-    const { fonts, languages, audio, ...components } = result.components;
-    // Add a few custom components
-    const extendedComponents = {
-        ...components,
-        foo: { value: 'whatever' },
-    };
-    const fingerprintId = FingerprintJS.hashComponents(extendedComponents);
-    return fingerprintId;
-}
 
 app.config.globalProperties.$memberVerify = function (){
     const token = Cookies.get('token');
@@ -75,7 +53,7 @@ app.config.globalProperties.$memberVerify = function (){
                           this.$router.push('/inbox');
                       }
                       else if(response.data.status <= 0){
-                          showFailToast("The current user status has changed, please log in again!\n");
+                          showFailToast("账号状态已变更，请重新登录。\n");
                           Cookies.remove('token');
                           this.$router.push('/inbox');
                       }
@@ -104,7 +82,7 @@ app.config.globalProperties.$staffVerify = function (){
                     this.$router.push('/inbox');
                 }
                 else if(response.data.status <= 0){
-                    showFailToast("The current user status has changed, please log in again!\n");
+                    showFailToast("账号状态已变更，请重新登录。\n");
                     Cookies.remove('token');
                     this.$router.push('/inbox');
                 }

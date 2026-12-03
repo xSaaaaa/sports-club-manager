@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..utils import parse_maybe_datetime
 from .common import token_verify_member
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
@@ -33,13 +34,16 @@ def query_action_member(token: str = Query(""), action_id: int = Query(...)):
         if int(user.get("state") or 0) != 3:
             return vo(-1)
 
+        action = fetch_one(conn, "select staff_user_id from actions where ID=:id", {"id": action_id})
+        if not action or action["staff_user_id"] != user["id"]:
+            return vo(-1)
         rows = fetch_all(conn, "select * from staff_member_view where action_id=:aid", {"aid": action_id})
         return vo(1, rows)
 
 
 @router.post("/startSign")
 def start_sign(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Error")
@@ -55,7 +59,7 @@ def start_sign(token: str = Query(""), action_id: int = Query(...)):
             return vo(2, f"Staff No Match:{user['id']}/{action.get('staff_user_id')}")
 
         now = datetime.now()
-        if action.get("open_time") and action["open_time"] > now:
+        if (starts := parse_maybe_datetime(action.get("open_time"))) and starts > now:
             return vo(3, "Time Exceed")
 
         exec_one(conn, "delete from transfer where exists(select * from records where ID = record_id and action_id = :aid)", {"aid": action_id})
@@ -65,7 +69,7 @@ def start_sign(token: str = Query(""), action_id: int = Query(...)):
 
 @router.post("/stopAction")
 def stop_action(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Error")
@@ -81,7 +85,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(2, f"Staff No Match:{user['id']}/{action.get('staff_user_id')}")
 
         now = datetime.now()
-        if action.get("close_time") and action["close_time"] > now:
+        if (ends := parse_maybe_datetime(action.get("close_time"))) and ends > now:
             return vo(3, "Time Exceed")
 
         exec_one(
@@ -117,7 +121,9 @@ def query_sign(token: str = Query(""), sign_code: str = Query("")):
             return vo(0)
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        mem = fetch_one(conn, "select * from user_view where ID=:id", {"id": record["user_id"]})
+        if not action or action["staff_user_id"] != user["id"]:
+            return vo(2)
+        mem = fetch_one(conn, "select name,student_id from user_view where ID=:id", {"id": record["user_id"]})
 
         values = {
             "mem_inf": mem,
@@ -128,7 +134,7 @@ def query_sign(token: str = Query(""), sign_code: str = Query("")):
 
         if int(record.get("state") or 0) == 1:
             st = 1
-        elif action and int(action.get("staff_user_id") or 0) != int(user["id"]):
+        elif not action or int(action.get("staff_user_id") or 0) != int(user["id"]):
             st = 2
         elif action and int(action.get("state") or 0) < 4:
             st = 3
@@ -142,7 +148,7 @@ def query_sign(token: str = Query(""), sign_code: str = Query("")):
 
 @router.post("/finishSign")
 def finish_sign(token: str = Query(""), sign_code: str = Query("")):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Sign Error")
@@ -156,7 +162,7 @@ def finish_sign(token: str = Query(""), sign_code: str = Query("")):
             return vo(1, "Finished Sign")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if action and int(action.get("staff_user_id") or 0) != int(user["id"]):
+        if not action or int(action.get("staff_user_id") or 0) != int(user["id"]):
             return vo(2, "Staff Not Match")
         if action and int(action.get("state") or 0) < 4:
             return vo(3, "Action no Begin")

@@ -189,10 +189,21 @@ SCHEMA_DDL = [
     JOIN users u ON u.id = w.user_id
     """,
 
-    # ── Seed data ───────────────────────────────────────────
-    # Password = MD5(salted "admin") — matches Java backend hash
-    """
-    INSERT OR IGNORE INTO users (id, username, password, name, card_id, phone, state, wechat_id, email, student_id, unsigned_num)
-    VALUES (1, 'admin', 'e16a0b342f7858669d605b120684254c', 'Admin', 'admin', '+8618888888888', 4, 'admin', 'admin@example.com', 'admin', 0)
-    """,
 ]
+
+TENNIS_COLUMNS = ("format", "level", "fee", "description", "rules")
+TENNIS_DDL = (
+    """CREATE TABLE IF NOT EXISTS oauth_flows (
+        state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, channel TEXT NOT NULL,
+        app_id TEXT NOT NULL, expires INTEGER NOT NULL,
+        open_id TEXT, union_id TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS oauth_identities (
+        provider TEXT NOT NULL, app_id TEXT NOT NULL, open_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL, namespace TEXT, union_id TEXT,
+        PRIMARY KEY (provider, app_id, open_id), UNIQUE (provider, app_id, user_id)
+    )""",
+    """CREATE INDEX IF NOT EXISTS oauth_union ON oauth_identities(provider, namespace, union_id)""",
+    """CREATE INDEX IF NOT EXISTS records_action ON records(action_id, user_id)""",
+    """CREATE INDEX IF NOT EXISTS waiting_action ON waiting(action_id, rank)""",
+)

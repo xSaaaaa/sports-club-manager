@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/waiting", tags=["waiting"])
 
 @router.post("/waitCreate")
 def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: bool = Query(False)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
@@ -53,7 +53,7 @@ def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: boo
 
 @router.post("/waitDelete")
 def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")

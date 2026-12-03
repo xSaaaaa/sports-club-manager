@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
@@ -24,6 +24,11 @@ def _action_to_dict(row: dict) -> dict:
         "staff_user_id",
         "wechat_url",
         "borrow_num",
+        "format",
+        "level",
+        "fee",
+        "description",
+        "rules",
     }
     return {k: row.get(k) for k in keys}
 
@@ -31,21 +36,31 @@ def _action_to_dict(row: dict) -> dict:
 @router.post("/create")
 def create_action(
     token: str = Query(""),
-    title: str = Query(""),
-    place: str = Query(""),
+    title: str = Query("", max_length=80),
+    place: str = Query("", max_length=80),
     time_range: str = Query(""),
     date: str = Query(""),
-    max_num: int = Query(0),
+    max_num: int = Query(..., ge=1, le=40),
     open_time: str = Query(""),
     close_time: str = Query(""),
     staff_user_id: int = Query(0),
-    wechat_url: str = Query(""),
+    wechat_url: str = Query("", max_length=255),
+    format: str = Query("", max_length=16),
+    level: str = Query("", max_length=40),
+    fee: str = Query("", max_length=60),
+    description: str = Query("", max_length=500),
+    rules: str = Query("", max_length=250),
 ):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
 
+        start, end = parse_maybe_datetime(open_time), parse_maybe_datetime(close_time)
+        if not title.strip() or not place.strip() or not start or not end or start >= end:
+            raise HTTPException(422, "请填写球局名称、场地及有效的起止时间")
+        if format not in ("", "单打", "双打", "自由练球"):
+            raise HTTPException(422, "请选择有效的球局类型")
         staff = fetch_one(conn, "select * from users where ID=:id", {"id": staff_user_id})
         if not staff:
             return vo(-1, "User Not Exist")
@@ -54,8 +69,8 @@ def create_action(
 
         exec_one(
             conn,
-            "insert into actions(title, place, time_range, `date`, max_num, state, open_time, close_time, wechat_url, staff_user_id)"
-            " values (:title, :place, :time_range, :date, :max_num, :state, :open_time, :close_time, :wechat_url, :staff_user_id)",
+            "insert into actions(title, place, time_range, `date`, max_num, state, open_time, close_time, wechat_url, staff_user_id, format, level, fee, description, rules)"
+            " values (:title, :place, :time_range, :date, :max_num, :state, :open_time, :close_time, :wechat_url, :staff_user_id, :format, :level, :fee, :description, :rules)",
             {
                 "title": title,
                 "place": place,
@@ -63,9 +78,14 @@ def create_action(
                 "date": date,
                 "max_num": max_num,
                 "state": 1,
-                "open_time": parse_maybe_datetime(open_time),
-                "close_time": parse_maybe_datetime(close_time),
+                "open_time": start,
+                "close_time": end,
                 "wechat_url": wechat_url,
+                "format": format,
+                "level": level,
+                "fee": fee,
+                "description": description,
+                "rules": rules,
                 "staff_user_id": staff_user_id,
             },
         )
@@ -107,7 +127,7 @@ def query_actions(
 
 @router.post("/deleteAction")
 def delete_action(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -116,6 +136,8 @@ def delete_action(token: str = Query(""), action_id: int = Query(...)):
         if not action:
             return vo(-1, "Action Not Exist")
 
+        if int(action["state"]) != 1:
+            return vo(0, "只有草稿球局可以删除")
         exec_one(conn, "delete from actions where ID=:id", {"id": action_id})
         return vo(1, "Successfully")
 
@@ -124,17 +146,22 @@ def delete_action(token: str = Query(""), action_id: int = Query(...)):
 def update_action(
     token: str = Query(""),
     id: int = Query(...),
-    title: str = Query(""),
-    place: str = Query(""),
+    title: str = Query("", max_length=80),
+    place: str = Query("", max_length=80),
     time_range: str = Query(""),
     date: str = Query(""),
-    max_num: int = Query(0),
+    max_num: int = Query(..., ge=1, le=40),
     open_time: str = Query(""),
     close_time: str = Query(""),
     staff_user_id: int = Query(0),
-    wechat_url: str = Query(""),
+    wechat_url: str = Query("", max_length=255),
+    format: str = Query("", max_length=16),
+    level: str = Query("", max_length=40),
+    fee: str = Query("", max_length=60),
+    description: str = Query("", max_length=500),
+    rules: str = Query("", max_length=250),
 ):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -157,6 +184,11 @@ def update_action(
         if state > 3:
             return vo(1, "Can't change Inf")
 
+        start, end = parse_maybe_datetime(open_time), parse_maybe_datetime(close_time)
+        if not title.strip() or not place.strip() or not start or not end or start >= end:
+            raise HTTPException(422, "请填写球局名称、场地及有效的起止时间")
+        if format not in ("", "单打", "双打", "自由练球"):
+            raise HTTPException(422, "请选择有效的球局类型")
         staff = fetch_one(conn, "select * from users where ID=:id", {"id": staff_user_id})
         if not staff:
             return vo(2, "User Not Exist")
@@ -165,7 +197,7 @@ def update_action(
 
         exec_one(
             conn,
-            "update actions set title=:title, place=:place, date=:date, max_num=:max_num, state=:state, open_time=:open_time, close_time=:close_time, staff_user_id=:staff_user_id, wechat_url=:wechat_url, time_range=:time_range where ID=:id",
+            "update actions set title=:title, place=:place, date=:date, max_num=:max_num, state=:state, open_time=:open_time, close_time=:close_time, staff_user_id=:staff_user_id, wechat_url=:wechat_url, time_range=:time_range, format=:format, level=:level, fee=:fee, description=:description, rules=:rules where ID=:id",
             {
                 "id": id,
                 "title": title,
@@ -173,10 +205,15 @@ def update_action(
                 "date": date,
                 "max_num": max_num,
                 "state": state,
-                "open_time": parse_maybe_datetime(open_time),
-                "close_time": parse_maybe_datetime(close_time),
+                "open_time": start,
+                "close_time": end,
                 "staff_user_id": staff_user_id,
                 "wechat_url": wechat_url,
+                "format": format,
+                "level": level,
+                "fee": fee,
+                "description": description,
+                "rules": rules,
                 "time_range": time_range,
             },
         )
@@ -185,7 +222,7 @@ def update_action(
 
 @router.post("/releaseAction")
 def release_action(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -200,13 +237,14 @@ def release_action(token: str = Query(""), action_id: int = Query(...)):
         if int(action.get("state") or 0) not in (1, 3):
             return vo(0, "Action State Error")
 
+        exec_one(conn, "delete from transfer where record_id in (select ID from records where action_id=:id)", {"id": action_id})
         exec_one(conn, "update actions set state = :state where ID = :id", {"state": 2, "id": action_id})
         return vo(2, "Successful!")
 
 
 @router.post("/stopRegisterAction")
 def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -225,7 +263,7 @@ def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
 
 @router.post("/stopAction")
 def stop_action(token: str = Query(""), action_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -258,7 +296,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
 
 @router.post("/reSign")
 def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str = Query("")):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -297,7 +335,7 @@ def query_action_members(token: str = Query(""), action_id: int = Query(...)):
 def query_records(
     token: str = Query(""),
     name: str = Query(""),
-    title: str = Query(""),
+    title: str = Query("", max_length=80),
     page_size: int = Query(10),
     page_number: int = Query(1),
 ):
@@ -328,7 +366,7 @@ def query_records(
 def query_work_records(
     token: str = Query(""),
     name: str = Query(""),
-    title: str = Query(""),
+    title: str = Query("", max_length=80),
     page_size: int = Query(10),
     page_number: int = Query(1),
 ):

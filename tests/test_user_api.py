@@ -8,7 +8,7 @@ class DummyConn:
 
 
 @contextmanager
-def _fake_tx():
+def _fake_tx(**_options):
     yield DummyConn()
 
 
@@ -26,14 +26,14 @@ def test_user_login_success(client, monkeypatch):
 
     def fake_fetch_one(_conn, sql, _params=None):
         if "from users" in sql:
-            return {"id": 1, "password": "ENC", "state": 2}
+            return {"id": 1, "password": "scrypt$test", "state": 2}
         return None
 
     called = {"exec": 0}
 
     monkeypatch.setattr(user_api, "fetch_one", fake_fetch_one)
     monkeypatch.setattr(user_api, "exec_one", lambda *_args, **_kwargs: called.__setitem__("exec", called["exec"] + 1) or 1)
-    monkeypatch.setattr(user_api, "encrypt_md5", lambda _s: "ENC")
+    monkeypatch.setattr(user_api, "password_matches", lambda _password, _hash: True)
     monkeypatch.setattr(user_api, "new_token", lambda: "tok-user")
 
     r = client.post("/api/user/login", params={"username": "u1", "password": "p1"})

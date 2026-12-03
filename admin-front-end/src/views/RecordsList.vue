@@ -11,26 +11,26 @@
       <lay-row>
         <lay-col md="24">
           <lay-breadcrumb style="margin-left: 6pt">
-            <lay-breadcrumb-item title="Records"></lay-breadcrumb-item>
-            <lay-breadcrumb-item title="Participation"></lay-breadcrumb-item>
+            <lay-breadcrumb-item title="记录"></lay-breadcrumb-item>
+            <lay-breadcrumb-item title="出场记录"></lay-breadcrumb-item>
           </lay-breadcrumb>
         </lay-col>
         <lay-col md="24" style="margin-top: 4pt">
-          <lay-input v-model="preQuery.name" size="sm" type="text" style="width: 120pt" placeholder="Participant Name" prefix-icon="layui-icon-user"></lay-input>
-          <lay-input v-model="preQuery.student_id" size="sm" type="text" style="width: 180pt; margin-left: 10pt" placeholder="Action Name" prefix-icon="layui-icon-flag"></lay-input>
+          <lay-input v-model="preQuery.name" size="sm" type="text" style="width: 120pt" placeholder="会员姓名" prefix-icon="layui-icon-user"></lay-input>
+          <lay-input v-model="preQuery.student_id" size="sm" type="text" style="width: 180pt; margin-left: 10pt" placeholder="球局名称" prefix-icon="layui-icon-flag"></lay-input>
           <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">Query</lay-button>
         </lay-col>
       </lay-row>
     </template>
     <template #empty>
-      <lay-empty description="No Records"></lay-empty>
+      <lay-empty description="暂无记录"></lay-empty>
     </template>
     <template #resign="{ row }">
       <div v-if="row.state == 0">
         Unsigned&nbsp; <lay-button v-if="row.action_state > 3" type="warm" size="xs" prefix-icon="layui-icon-survey" @click="onResignClick(row.id)">Re-Sign</lay-button>
       </div>
       <div v-else>
-        Signed
+        已签到
       </div>
     </template>
   </lay-table>
@@ -75,12 +75,12 @@ export default {
         total: 0
       },
       columns:[
-        { title:"Participant Name", width:"120px", resize:true, key:"account_name" },
-        { title:"Student ID", width:"140px", resize:true, key:"account_student_id" },
-        { title:"Action", width:"160px", resize:true, key:"action_title"},
-        { title:"Location", width:"120px", resize:true, key:"action_place" },
+        { title:"会员姓名", width:"120px", resize:true, key:"account_name" },
+        { title:"会员编号", width:"140px", resize:true, key:"account_student_id" },
+        { title:"球局", width:"160px", resize:true, key:"action_title"},
+        { title:"场地", width:"120px", resize:true, key:"action_place" },
         { title:"Action Status", width:"120px", resize:true, key:"action_state_name" },
-        { title:"Racket", width:"80px", resize:true, key:"borrow_name" },
+        { title:"网球拍", width:"80px", resize:true, key:"borrow_name" },
         { title:"Sign Status", width:"120px", resize:true, customSlot: "resign"},
       ],
       dataSource:[]
@@ -96,7 +96,7 @@ export default {
         this.query.student_id = this.preQuery.student_id;
         this.loading = true;
       }
-      this.$http.post(`/action/queryRecords?token=${Cookies.get('token')}&name=${encodeURIComponent(this.query.name)}
+      this.$http.post(`/action/queryRecords?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}
 &title=${encodeURIComponent(this.query.student_id)}&page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){
@@ -155,7 +155,7 @@ export default {
                 layer.msg('Please enter the verification code and try again.',{icon: 7, time: 1500});
                 return;
               }
-              this.$http.post(`/action/reSign?token=${Cookies.get('token')}&record_id=${id}&sign_code=${data}`)
+              this.$http.post(`/action/reSign?token=${Cookies.get('admin_token')}&record_id=${id}&sign_code=${data}`)
                   .then(res => {
                     if(res.status === 200){
                       if(res.data.status === -2) {
@@ -190,12 +190,12 @@ export default {
                       this.queryData();
 
                     }else{
-                      layer.msg('System Error',{icon: 1, time: 1500});
+                      layer.msg('系统错误',{icon: 1, time: 1500});
                       layer.close(layero);
                     }
                   })
                   .catch(res => {
-                    layer.msg('Internet Error', {icon: 2, time: 1500});
+                    layer.msg('网络错误', {icon: 2, time: 1500});
                     layer.close(layero);
                   });
             }

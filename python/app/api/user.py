@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from secrets import token_hex
 
 from fastapi import APIRouter, Query
 
 from ..db import exec_one, fetch_all, fetch_one, sql_binary, tx
 from ..response import vo
-from ..utils import PASSWORD_PATTERN, encrypt_md5, mask_equip_id, new_token
+from ..settings import settings
+from ..utils import EMAIL_PATTERN, hash_password, password_matches, PASSWORD_PATTERN, encrypt_md5, mask_equip_id, new_token
 from .common import token_verify_member
 
 router = APIRouter(prefix="/api/user", tags=["user"])
@@ -14,13 +16,16 @@ router = APIRouter(prefix="/api/user", tags=["user"])
 
 @router.post("/login")
 def login(username: str = Query(""), password: str = Query("")):
-    with tx() as conn:
+    with tx(write=True) as conn:
         user = fetch_one(conn, f"select * from users where {sql_binary('username')}=:username", {"username": username})
         if not user:
             return vo(-2)
-        if user.get("password") != encrypt_md5(password):
+        if not password_matches(password, user.get("password") or ""):
             return vo(-2)
 
+        if not user["password"].startswith("scrypt$"):
+            exec_one(conn, "update users set password=:pwd where ID=:uid",
+                     {"pwd": hash_password(password), "uid": user["id"]})
         state = int(user.get("state") or 0)
         token_value: str | None = None
         if 0 < state < 4:
@@ -37,7 +42,9 @@ def login(username: str = Query(""), password: str = Query("")):
 
 @router.post("/loginByEquip")
 def login_by_equip(equip_id: str = Query("")):
-    with tx() as conn:
+    if settings.production:
+        return vo(-2)
+    with tx(write=True) as conn:
         equip_md5 = encrypt_md5(equip_id)
         equip = fetch_one(conn, "select * from equipment where equip_id=:equip_id", {"equip_id": equip_md5})
         if not equip:
@@ -74,18 +81,17 @@ def change_password(
     origin_pass: str = Query(""),
     new_pass: str = Query(""),
 ):
-    if not PASSWORD_PATTERN.match(new_pass):
+    if len(new_pass) > 128 or not PASSWORD_PATTERN.fullmatch(new_pass):
         return vo(-2, "Password Invalid!")
 
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user_view = token_verify_member(conn, token)
         if status <= 0 or not user_view:
             return vo(status, "Token or Account Error.")
 
-        origin_md5 = encrypt_md5(origin_pass)
-        new_md5 = encrypt_md5(new_pass)
+        new_md5 = hash_password(new_pass)
         correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or correct.get("password") != origin_md5:
+        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
             return vo(1, "Origen Password Error.")
 
         rc = exec_one(conn, "update users set password=:pwd where ID=:uid", {"pwd": new_md5, "uid": user_view["id"]})
@@ -123,7 +129,9 @@ def new_equipment(
     name: str = Query(""),
     password: str = Query(""),
 ):
-    with tx() as conn:
+    if settings.production:
+        return vo(-2)
+    with tx(write=True) as conn:
         status, user_view = token_verify_member(conn, token)
         if status <= 0 or not user_view:
             return vo(-2, "Login Error")
@@ -132,7 +140,7 @@ def new_equipment(
         if not user:
             return vo(-2, "Login Error")
 
-        if user.get("password") != encrypt_md5(password):
+        if not password_matches(password, user.get("password") or ""):
             return vo(-2, "Login Error")
 
         equip_md5 = encrypt_md5(equip_id)
@@ -180,12 +188,11 @@ def contact(
 ):
     with tx() as conn:
         status, user_view = token_verify_member(conn, token)
-        origin_md5 = encrypt_md5(origin_pass)
         if status <= 0 or not user_view:
             return vo(status, "Token or Account Error.")
 
         correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or correct.get("password") != origin_md5:
+        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
             return vo(1, "Origen Password Error.")
 
         rc = exec_one(
@@ -201,7 +208,7 @@ def contact(
 @router.post("/logout")
 def logout(token: str = Query("")):
     # Java returns int
-    with tx() as conn:
+    with tx(write=True) as conn:
         exists = fetch_one(conn, "select count(*) as c from tokens where tokens.token=:token", {"token": token})
         if not exists or int(exists["c"]) == 0:
             return -1
@@ -220,15 +227,17 @@ def register(
     student_id: str = Query(""),
     email: str = Query(""),
 ):
-    if not PASSWORD_PATTERN.match(password):
-        return vo(-1, "Invalid Password Format")
+    if (not username.strip() or len(username) > 30 or not name.strip() or len(name) > 40
+            or not EMAIL_PATTERN.fullmatch(email) or len(email) > 100 or len(phone) > 20
+            or len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password)):
+        return vo(-1, "Invalid Registration")
 
-    with tx() as conn:
+    with tx(write=True) as conn:
         exists = fetch_one(conn, "select * from users where username=:username", {"username": username})
         if exists:
             return vo(-1, "The currently registered username already exists, please change it and try again\n")
 
-        pwd_md5 = encrypt_md5(password)
+        pwd_md5 = hash_password(password)
         exec_one(
             conn,
             "insert into users(username, password, name, card_id, phone, state, wechat_id, student_id, email)"
@@ -241,13 +250,8 @@ def register(
                 "phone": phone,
                 "state": -1,
                 "wechat_id": wechat_id,
-                "student_id": student_id,
+                "student_id": student_id or token_hex(5).upper(),
                 "email": email,
             },
         )
         return vo(0, "Your account has been registered. Please wait for the review to be passed before use.")
-
-
-@router.get("/e")
-def jiami(p: str = Query("")):
-    return encrypt_md5(p)

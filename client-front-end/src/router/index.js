@@ -7,6 +7,7 @@ import LoginInbox from "@/views/LoginInbox.vue";
 import StaffHomeView from '@/views/StaffViews/StaffHomeView.vue';
 
 const routes = [
+  { path: "/wechat", component: () => import("@/views/WechatView.vue"), meta: { title: "微信登录 · 常网俱乐部" } },
   {
     path: '/',
     redirect: '/inbox',
@@ -15,25 +16,25 @@ const routes = [
     path: '/login',
     name: 'login',
     component: LoginView,
-    meta: {title: 'Login with Password'}
+    meta: {title: '账号密码登录 · 常网俱乐部'}
   },
   {
     path: '/inbox',
     name: 'inbox',
     component: LoginInbox,
-    meta: {title: 'Club Portal'}
+    meta: {title: '常网俱乐部'}
   },
   {
     path: '/register',
     name: 'register',
     component: RegisterView,
-    meta: {title: 'Create a Account'}
+    meta: {title: '注册会员 · 常网俱乐部'}
   },
   {
     path: '/findAccount',
     name: 'findAccount',
     component: () => import('../views/FindAccount.vue'),
-    meta: {title: 'Query Username'}
+    meta: {title: '找回账号'}
   },
   {
     path: '/adminFindAccount',
@@ -45,7 +46,7 @@ const routes = [
     path: '/resetPassword',
     name: 'resetPassword',
     component: () => import('../views/ResetPassword.vue'),
-    meta: {title: 'Reset Password'}
+    meta: {title: '重置密码'}
   },
   {
     path: '/adminResetPassword',
@@ -57,7 +58,7 @@ const routes = [
     path: '/main',
     name: 'MemberHomeView',
     component: HomeView,
-    meta: {title: 'Club Portal'},
+    meta: {title: '常网俱乐部'},
     children: [
       { path: '',
         redirect: '/main/action'},
@@ -91,11 +92,11 @@ const routes = [
     path: '/staff/scan',
     name: 'StaffScanView',
     component: () => import('../views/StaffViews/StaffScanView.vue'),
-    meta: {title: 'Verification'}
+    meta: {title: '审核'}
   },
   {
     path: '/:catchAll(.*)',
-    meta: {title: '404 Not Found'},
+    meta: {title: '页面找不到'},
     component: () => import('../views/404.vue')
   }
 ]

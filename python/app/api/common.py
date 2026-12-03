@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.engine import Connection
 
 from ..db import exec_one, fetch_one, sql_binary
-from ..utils import encrypt_md5, new_token
+from ..utils import password_matches, hash_password, parse_maybe_datetime, new_token
 
 
 def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]:
@@ -22,13 +22,12 @@ def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]
         return -1, None
 
     now = datetime.now()
-    if token_row.get("out_time") and token_row["out_time"] < now:
+    if (expires := parse_maybe_datetime(token_row.get("out_time"))) and expires < now:
         exec_one(conn, "delete from tokens where token=:token", {"token": token})
         return 0, None
 
     user = fetch_one(conn, "select * from user_view where ID=:user_id", {"user_id": token_row["user_id"]})
-    if not user or user.get("state") is None or int(user["state"]) <= 0 or int(user["state"]) > 3:
-        exec_one(conn, "delete from tokens where token=:token", {"token": token})
+    if not user or not 1 <= int(user.get("state") or 0) <= 3:
         return 0, None
 
     return 1, user
@@ -47,26 +46,29 @@ def token_verify_admin(conn: Connection, token: str) -> tuple[int, dict | None]:
         return -1, None
 
     now = datetime.now()
-    if token_row.get("out_time") and token_row["out_time"] < now:
+    if (expires := parse_maybe_datetime(token_row.get("out_time"))) and expires < now:
         exec_one(conn, "delete from tokens where token=:token", {"token": token})
         return 0, None
 
     user = fetch_one(conn, "select * from user_view where ID=:user_id", {"user_id": token_row["user_id"]})
-    if not user or user.get("state") is None or int(user["state"]) <= 3:
-        exec_one(conn, "delete from tokens where token=:token", {"token": token})
+    if not user or int(user.get("state") or 0) <= 3:
         return 0, None
 
     return 1, user
 
 
 def login_common(conn: Connection, username: str, password: str, *, admin: bool) -> tuple[int, str | None]:
-    password_md5 = encrypt_md5(password)
     user = fetch_one(conn, f"select * from users where {sql_binary('username')}=:username", {"username": username})
     if not user:
         return -2, None
-    if user.get("password") != password_md5:
+    if not password_matches(password, user.get("password") or ""):
         return -2, None
 
+    if admin and not user["password"].startswith("scrypt$"):
+        if password == "admin":
+            return -2, None
+        exec_one(conn, "update users set password=:pwd where ID=:uid",
+                 {"pwd": hash_password(password), "uid": user["id"]})
     state = int(user.get("state") or 0)
     if admin:
         if state < 4:

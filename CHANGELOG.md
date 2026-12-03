@@ -1,3 +1,9 @@
+# 常网俱乐部 V1.0 候选版
+
+- 增加常州网球会员端、球局管理与微信 OAuth 配置。
+- 串行化席位变更，校验组织者签到权限，升级密码哈希与凭据传输。
+- 提供同源 Compose 部署、健康检查及 SQLite 备份恢复。
+
 # Changelog
 
 All notable changes to this project will be documented in this file.

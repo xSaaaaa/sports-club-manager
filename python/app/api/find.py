@@ -8,8 +8,7 @@ from fastapi import APIRouter, Query
 from ..db import exec_one, fetch_one, tx
 from ..email_service import send_reset_email
 from ..response import vo
-from ..settings import settings
-from ..utils import EMAIL_PATTERN, PASSWORD_PATTERN, encrypt_md5
+from ..utils import hash_password, parse_maybe_datetime, EMAIL_PATTERN, PASSWORD_PATTERN
 
 router = APIRouter(prefix="/api/find", tags=["find"])
 
@@ -29,12 +28,10 @@ def query_username(name: str = Query(""), student_id: str = Query("")):
 
 @router.post("/sendResetEmail")
 def send_reset_email_api(
-    name: str = Query(""),
-    student_id: str = Query(""),
     username: str = Query(""),
-    StudentEmail: int | None = Query(None),
+    email: str = Query("", max_length=100),
 ):
-    with tx() as conn:
+    with tx(write=True) as conn:
         user = fetch_one(conn, "select * from users where username=:u", {"u": username})
         if not user:
             return vo(-2, "Not Found")
@@ -45,17 +42,13 @@ def send_reset_email_api(
         code_row = fetch_one(conn, "select * from verifycode where user_id=:uid", {"uid": user["id"]})
         if code_row:
             judge_time = datetime.now() + timedelta(minutes=28)
-            if code_row.get("out_time") and judge_time < code_row["out_time"]:
-                return vo(-1, "Time Limit")
+            if (expires := parse_maybe_datetime(code_row.get("out_time"))) and judge_time < expires:
+                return vo(1)
             exec_one(conn, "delete from verifycode where user_id=:uid", {"uid": user["id"]})
 
-        if StudentEmail is None:
-            email = (user.get("email") or "").strip()
-            if not email or not EMAIL_PATTERN.match(email):
-                return vo(0, "Email Error")
-        else:
-            domain = settings.email_domain or "example.com"
-            email = f"{user.get('student_id')}@{domain}"
+        email = (user.get("email") or "").strip()
+        if not email or not EMAIL_PATTERN.match(email):
+            return vo(0, "Email Error")
 
         code = str(uuid.uuid4())
         out_time = datetime.now() + timedelta(minutes=30)
@@ -72,6 +65,7 @@ def send_reset_email_api(
 
         # Java 侧发送失败会抛异常（500）；这里返回更友好一点，但保持 status=1 的成功语义需 SMTP 配置。
         if not ok:
+            exec_one(conn, "delete from verifycode where user_id=:uid", {"uid": user["id"]})
             return vo(0, "Email Error")
 
         return vo(1, "Successfully!")
@@ -79,12 +73,12 @@ def send_reset_email_api(
 
 @router.post("/resetPassword")
 def reset_password(code: str = Query(""), password: str = Query("")):
-    if not PASSWORD_PATTERN.match(password):
+    if len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password):
         return vo(-2, "Password Invalid!")
     if not code.strip():
         return vo(-2, "Not Found")
 
-    with tx() as conn:
+    with tx(write=True) as conn:
         vc = fetch_one(conn, "select * from verifycode where code=:code", {"code": code})
         if not vc:
             return vo(-2, "Not Found")
@@ -94,9 +88,11 @@ def reset_password(code: str = Query(""), password: str = Query("")):
         if not user:
             return vo(-2, "Not Found")
 
-        if vc.get("out_time") and datetime.now() > vc["out_time"]:
+        if (expires := parse_maybe_datetime(vc.get("out_time"))) and datetime.now() > expires:
             return vo(-1, "Time Exceed")
 
-        pwd_md5 = encrypt_md5(password)
+        pwd_md5 = hash_password(password)
         exec_one(conn, "update users set password=:pwd where ID=:uid", {"pwd": pwd_md5, "uid": user["id"]})
+        exec_one(conn, "delete from tokens where user_id=:uid", {"uid": user["id"]})
+        exec_one(conn, "delete from equipment where user_id=:uid", {"uid": user["id"]})
         return vo(0, "Successfully!")

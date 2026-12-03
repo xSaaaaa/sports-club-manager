@@ -42,7 +42,7 @@ const showCloseButton = ref(false)
 const qrcodeData = ref(null)
 
 const handleDecode = (data) => {
-  console.log('Decoded data:', data)
+
   emit('decode', data)
   qrcodeData.value = data
 
@@ -55,7 +55,7 @@ const closeScanner = () => {
 const handleInit = async (promise) => {
   try {
     const { capabilities } = await promise
-    console.log('Camera capabilities:', capabilities)
+
     showCloseButton.value = true
   } catch (error) {
     handleError(error)

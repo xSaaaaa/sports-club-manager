@@ -1,22 +1,14 @@
 <template>
   <van-toast v-model:show="loading" type="loading" overlay="true" duration="0"
-             forbid_click="true" message="Loading..."></van-toast>
-  <Vcode :show="isShow"
-         slider-text="Drag Slider to Complete Puzzle"
-         fail-text="Verification Failed, Please Try Again"
-         success-text="Verification Passed"
-         :range="5"
-         @success="send_transfor"
-         @close="close"
-  />
-  <van-action-sheet v-model:show="transfor_show" title="Initiate a Transfer" z-index="100">
+             forbid_click="true" message="加载中…"></van-toast>
+  <van-action-sheet v-model:show="transfor_show" title="转让名额" z-index="100">
     <van-cell-group>
-      <van-cell title="Transfer Instructions" label="If you are unable to participate in an activity for which registration is closed, you may try to transfer your registration to a student who needs it. However, please note that once a transfer is made, it cannot be withdrawn, and the enrollment will be automatically changed from your account after the other person accepts the transfer! Please fill in the full username of the student you want to receive, so that the student you want to receive can check the “Transfer and Wait” after the transfer is initiated. If you don\'t want to specify a specific student to be accepted, you can leave the “username” field blank, which will allow any non-blocked student, including yourself, to accept your transfer!"/>
+      <van-cell title="转让规则" label="报名截止后可转让名额。填写对方账号可定向转让，留空时符合条件的会员可接受。接受后原签到码失效。"/>
       <van-field
           v-model="username"
           name="username"
-          label="Username"
-          placeholder="Account to be Received"
+          label="账号"
+          placeholder="接收人账号"
       />
       <br/>
       <van-row justify="center">
@@ -27,9 +19,9 @@
       <br/>
     </van-cell-group>
   </van-action-sheet>
-  <van-action-sheet v-model:show="wechat_show" title="Join WeChat Group" z-index="100">
+  <van-action-sheet v-model:show="wechat_show" title="微信联系群" z-index="100">
     <van-cell-group>
-      <van-cell title="Notice">
+      <van-cell title="通知">
         <template #label>
           Please long press the QR code below and select “Scan QR Code” to join the wechat group after the jump.
           Please use your registered WeChat {{wechat_id}} join this group. If you join under a different account, you may be removed from the chat by the administrator.
@@ -46,24 +38,24 @@
     </van-cell-group>
   </van-action-sheet>
   <van-pull-refresh
-      pulling-text="Pull Down to Refresh..."
-      loosing-text="Release to Refresh..."
-      loading-text="Loading..."
-      success-text="Refresh Successfully..."
+      pulling-text="下拉刷新"
+      loosing-text="松开后刷新"
+      loading-text="加载中…"
+      success-text="刷新成功"
       v-model="isLoading"
       @refresh="onRefresh"
   >
     <div v-if="recordList.length === 0">
-      <van-empty description="No Participation Record" />
+      <van-empty description="暂无出场记录" />
     </div>
     <van-row justify="center">
       <div v-for="item in recordList">
-        <van-cell-group inset style="min-width: 360px">
+        <van-cell-group inset style="width: min(90vw, 430px)">
           <van-row justify="center" style="margin: 10px 0px 0px 0px;">
             <van-image
                 width="90"
                 height="90"
-                :src="require('@/assets/badminton.png')"
+                :src="require('../../../public/club.svg')"
             />
           </van-row>
           <van-row justify="center" style="margin: 5px 0px 5px 0px; font-size: 12pt">
@@ -94,11 +86,11 @@
           <van-cell style="margin: -38px 0px 10px 0px;">
             <template #title>
               <div style="font-size: 9pt; margin: 6px 0px 0px 10px; font-weight: bold;">
-                {{item.state == 1 ? "Signed" : "Unsigned"}}
+                {{item.state == 1 ? "已签到" : "Unsigned"}}
               </div>
             </template>
             <div v-if="item.action_state < 4">
-              <van-button v-if="item.action_state === 3" @click="onTransforClick(item.id)" type="warning" size="mini" icon="share-o">Transfer</van-button>&nbsp
+              <van-button v-if="item.action_state === 3" @click="onTransforClick(item.id)" type="warning" size="mini" icon="share-o">转让</van-button>&nbsp
               <van-button v-if="item.action_state === 3" @click="onWechatClick(item.id)" type="success" size="mini" icon="chat-o">WeChat</van-button>
               <van-button v-if="item.action_state < 3" @click="onCanclClick(item.id)" type="danger" size="mini" icon="cross" :disabled="buttonDisabled">Quit Participation</van-button>
             </div>
@@ -163,14 +155,8 @@ export default {
           .catch(error =>{
             this.loading = false;
             this.isLoading = false;
-            console.log(error);
+
           });
-      /*this.recordList = [
-        {id:0, action_title: '8月13日打球活動（前半場）', action_place:'東亞運體育館', action_date: '2024年8月13日', action_time_range: '14:00~15:00', account_student_id: '122003047', account_name: '費才軒', sign_code: 'd66067b8-122e-4e3f-9d7e-fa7abe3bbda0', borrow: false, action_state: 3, state: 0},
-        {id:1, action_title: '8月22日打球活動（后半場）', action_place:'科大體育館J座', action_date: '2024年8月22日', action_time_range: '15:00~16:00', account_student_id: '122003047', account_name: '費才軒', sign_code: '4d93f326-3f48-4a43-929d-b6489f4754b5', borrow: true, action_state: 2, state: 0},
-        {id:2, action_title: '7月12日打球活動（后半場）', action_place:'科大體育館J座', action_date: '2024年7月12日', action_time_range: '15:00~16:00', account_student_id: '122003047', account_name: '費才軒', sign_code: 'a98f184e-976c-25a7-5258-57570a66d6d7', borrow: true, action_state: 4, state: 1},
-        {id:3, action_title: '7月5日打球活動（后半場）', action_place:'科大體育館J座', action_date: '2024年7月5日', action_time_range: '15:00~16:00', account_student_id: '122003047', account_name: '費才軒', sign_code: 'b98f184e-976c-25a7-5258-57570a66d6d7', borrow: true, action_state: 5, state: 1}
-      ]*/
     },
     onTransforClick(id) {
       this.currentId = id;
@@ -180,11 +166,11 @@ export default {
     onCanclClick(id) {
       this.currentId = id;
       showConfirmDialog({
-        title: 'Alarm',
-        confirmButtonText: 'Continue',
-        cancelButtonText: 'Cancel',
+        title: '确认操作',
+        confirmButtonText: '继续',
+        cancelButtonText: '取消',
         message:
-            'After you quiting the participation, the vacant quota will be given to students on the waiting list in order of priority when there are students on the waiting list. This may result in you being unable to re-participate, so please consider carefully whether to continue!',
+            '取消后，名额将按候补顺序补给其他会员。确定取消报名？',
       }).then(() => {
             this.buttonDisabled = true;
             this.loading = true;
@@ -193,7 +179,7 @@ export default {
                 .then(response => {
                   this.loading = false;
                   if(response.status !== 200){
-                    showFailToast("System Error");
+                    showFailToast("系统错误");
                     this.buttonDisabled = false;
                   }
                   if(response.data.status === -2){
@@ -219,8 +205,8 @@ export default {
                 })
                 .catch(error => {
                   this.loading = false;
-                  console.log(error);
-                  showFailToast("Internet Error");
+
+                  showFailToast("网络错误");
                   this.buttonDisabled = false;
                 });
       }).catch(() => {});
@@ -234,7 +220,7 @@ export default {
           .then(response => {
             this.loading = false;
             if(response.status !== 200){
-              showFailToast("System Error");
+              showFailToast("系统错误");
               this.buttonDisabled = false;
             }
             if(response.data.status <= 0){
@@ -249,7 +235,7 @@ export default {
           })
           .catch(error => {
             this.loading = false;
-            showFailToast("Internet Error");
+            showFailToast("网络错误");
             this.buttonDisabled = false;
           })
 
@@ -258,7 +244,7 @@ export default {
       this.isShow = false;
     },
     send_transfor_first(){
-      this.isShow = true;
+      this.send_transfor();
     },
     send_transfor(){
       this.loading = true;
@@ -269,7 +255,7 @@ export default {
           .then(response => {
             this.loading = false;
             if(response.status !== 200){
-              showFailToast("System Error");
+              showFailToast("系统错误");
               this.buttonDisabled = false;
             }
             if(response.data.status === -2){
@@ -308,7 +294,7 @@ export default {
           })
           .catch(error => {
             this.loading = false;
-            showFailToast("Internet Error");
+            showFailToast("网络错误");
             this.buttonDisabled = false;
           });
     }

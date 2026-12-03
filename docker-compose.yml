@@ -1,71 +1,73 @@
-﻿services:
-  mysql:
-    image: docker.m.daocloud.io/library/mysql:8.0
-    container_name: must-badminton-py-mysql
-    command:
-      - --default-authentication-plugin=mysql_native_password
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
-    environment:
-      MYSQL_ROOT_PASSWORD: 123456
-      MYSQL_DATABASE: badminton1
-      TZ: Asia/Shanghai
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - ./database/install.sql:/docker-entrypoint-initdb.d/01-install.sql:ro
-    ports:
-      - "3306:3306"
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    restart: unless-stopped
+name: cz-tennis-club
 
+x-service: &service
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
   backend:
-    image: gsghb/python-backend:latest
+    <<: *service
+    image: cztc-backend:${RELEASE_SHA:-local}
     build:
       context: ./python
-      dockerfile: Dockerfile
-    container_name: must-badminton-py-backend
+      args:
+        RELEASE_SHA: ${RELEASE_SHA:-local}
     environment:
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_NAME: badminton1
-      DB_USER: root
-      DB_PASSWORD: 123456
-      PORT: 8081
+      DB_TYPE: sqlite
+      SQLITE_PATH: /data/club.sqlite3
       TZ: Asia/Shanghai
+      PRODUCTION: "true"
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      WECHAT_WEB_APP_ID: ${WECHAT_WEB_APP_ID:-}
+      WECHAT_OA_APP_ID: ${WECHAT_OA_APP_ID:-}
+      WECHAT_UNION_NAMESPACE: ${WECHAT_UNION_NAMESPACE:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    env_file:
+      - path: ${CLUB_SECRETS_FILE:-./.env.secrets}
+        required: false
+        format: raw
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - club-data:/data
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+  gateway:
+    <<: *service
+    image: cztc-gateway:${RELEASE_SHA:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        RELEASE_SHA: ${RELEASE_SHA:-local}
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
-      mysql:
+      backend:
         condition: service_healthy
     ports:
-      - "8081:8081"
-    restart: unless-stopped
-
-  client:
-    image: gsghb/client-frontend:latest
-    build:
-      context: ./client-front-end
-      dockerfile: Dockerfile
-    container_name: must-badminton-py-client
-    depends_on:
-      - backend
-    ports:
-      - "8080:80"
-    restart: unless-stopped
-
-  admin:
-    image: gsghb/admin-frontend:latest
-    build:
-      context: ./admin-front-end
-      dockerfile: Dockerfile
-    container_name: must-badminton-py-admin
-    depends_on:
-      - backend
-    ports:
-      - "8082:80"
-    restart: unless-stopped
+      - "127.0.0.1:${CLUB_PORT:-18080}:8080"
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
 
 volumes:
-  mysql_data:
+  club-data:
