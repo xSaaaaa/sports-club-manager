@@ -18,6 +18,8 @@ V1.1 先按 [SQLite 迁移说明](MIGRATION_V1_1.md) 演练恢复和升级。候
 
 ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.public.yml`。该文件仅将网关接入现有 `netbird_netbird` 网络，以域名匹配专用 Traefik 路由，并使用现有 Let's Encrypt 解析器签发与续期。后端与持久卷留在项目私网，宿主机网关端口绑定回环。Nginx 仅信任 Traefik 在共享网络上的单个地址。Traefik 容器重建或网络地址变更后，核对 `set_real_ip_from`，再从两个来源复测客户端 IP 与 `429`。认证限流为每客户端每分钟 12 次，突发额度为 12 次。站点入口提供 [隐私说明](https://club.tennis.autokraft.cn/privacy)。
 
+每次更新版本目录的公网 Nginx 覆盖时，从目标 Git SHA 的 `deploy/nginx.conf` 复核站点特有的代理、隐私页和入口配置。V1.1 公网覆盖必须包含 `/api/club/login` 与 `/api/club/apply` 的认证限流和来源地址覆盖，以及场馆页面所需的 CSP。用 `nginx -t` 核验配置，再替换俱乐部网关。正式版本、镜像摘要和备份记录见 [发布记录](https://github.com/xSaaaaa/sports-club-manager/releases/tag/v1.1.0)。
+
 微信和 SMTP 可独立启用。缺少真实凭据时保留账号密码登录，微信入口隐藏，邮件找回保持未启用。微信需配置微信平台审核过的 AppID、授权域名与回调，并将对应 Secret 放入 `.env.secrets`。详见 [微信登录接入](WECHAT_AUTH.md)。SMTP 需配置 `SMTP_HOST`、`SMTP_USER` 和 `SMTP_FROM`，将 `SMTP_PASSWORD` 写入 `.env.secrets`。需要指定端口时在 `.env.secrets` 设置 `SMTP_PORT`，默认 `587` 使用 STARTTLS，`465` 使用隐式 TLS。启用后使用真实邮箱验证投递及一次性验证码消费。
 
 上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录并签发首批邀请码。已有球局地点按原样保留。

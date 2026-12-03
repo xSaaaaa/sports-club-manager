@@ -4,8 +4,6 @@
 
 本项目基于 [Sports Club Manager](https://github.com/JosephHu04/sports-club-manager)，保留 [MIT 许可证](LICENSE) 和原版权。
 
-本分支为 V1.1 候选。正式站当前运行 V1.0.0。 [常网俱乐部正式站](https://club.tennis.autokraft.cn/)
-
 - [常网俱乐部会员端](https://club.tennis.autokraft.cn/)、[管理后台](https://club.tennis.autokraft.cn/admin/)及[隐私说明](https://club.tennis.autokraft.cn/privacy)
 - [版本记录](CHANGELOG.md)和[公网部署验收](docs/DEPLOYMENT.md#公网验收)
 
@@ -15,6 +13,7 @@
 
 - [会员端](http://127.0.0.1:18080/) 和 [管理后台](http://127.0.0.1:18080/admin/)
 - [部署及恢复](docs/DEPLOYMENT.md)
+- [管理员运营手册](docs/OPERATIONS.md)
 - [架构](docs/ARCHITECTURE.md)
 - [V1.1 产品规格](docs/PRD.md)
 - [V1.1 API](docs/API_V1_1.md)与[数据库迁移](docs/MIGRATION_V1_1.md)

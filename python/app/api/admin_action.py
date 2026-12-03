@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from ..attendance import finish_attendance
 from ..bookings import close_queue, remove_transfer, reopen_registration
 from ..db import exec_one, fetch_all, fetch_one, tx
+from ..member_events import conflicts
 from ..response import vo
 from ..schedule import booking_open, club_now, event_times
 from .common import token_verify_admin
@@ -207,6 +208,13 @@ def update_action(
         if int(staff.get("state") or 0) != 3:
             return vo(3, "User State Not Match")
 
+        updated = {**action1, "open_time": start, "close_time": end, "registration_deadline": deadline}
+        prior_times = event_times(action1)
+        if state in (2, 3) and (not prior_times or prior_times[1:] != (start, end)):
+            bookings = fetch_all(conn, "select user_id from records where action_id=:id", {"id": id})
+            if any(conflicts(conn, row["user_id"], updated, only_member_events=True) for row in bookings):
+                raise HTTPException(409, "改期会与已报名会员的自主球局重叠")
+
         exec_one(
             conn,
             "update actions set title=:title, place=:place, date=:date, max_num=:max_num, state=:state, open_time=:open_time, close_time=:close_time, staff_user_id=:staff_user_id, wechat_url=:wechat_url, time_range=:time_range, format=:format, level=:level, fee=:fee, description=:description, rules=:rules, registration_deadline=:deadline where ID=:id",
@@ -231,7 +239,6 @@ def update_action(
             },
         )
         now = club_now()
-        updated = {**action1, "open_time": start, "close_time": end, "registration_deadline": deadline}
         if booking_open(updated, now) and not booking_open(action1, now):
             reopen_registration(conn, updated)
         return vo(4, "Successful!")

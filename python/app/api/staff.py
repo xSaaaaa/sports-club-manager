@@ -38,8 +38,8 @@ def query_action_member(token: str = Query(""), action_id: int = Query(...)):
         if int(user.get("state") or 0) != 3:
             return vo(-1)
 
-        action = fetch_one(conn, "select staff_user_id from actions where ID=:id", {"id": action_id})
-        if not action or action["staff_user_id"] != user["id"]:
+        action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
+        if not action or action.get("venue_id") or action["staff_user_id"] != user["id"]:
             return vo(-1)
         rows = fetch_all(conn, "select * from staff_member_view where action_id=:aid", {"aid": action_id})
         return vo(1, rows)

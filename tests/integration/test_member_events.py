@@ -137,6 +137,41 @@ def test_invite_failures_are_recorded_before_returning_error(environment):
     api(client, "POST", CLUB + "/apply", data=fields, status=429)
 
 
+def test_legacy_roster_cannot_reveal_member_event_contact_details(environment):
+    client, engine, now, venue = environment
+    aid = create(client, "legacy-organizer", event_form(now[0], venue))["id"]
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE users SET phone='fixture-phone',wechat_id='fixture-wechat' WHERE username='player-1'")
+    join(client, aid, "player-1")
+    modern = api(client, "GET", f"{EVENTS}/{aid}", "legacy-organizer")
+    assert {key for row in modern["participants"] for key in row} == {"name", "tennis_level"}
+    legacy = client.post("/api/staff/queryActionMember", data={"token": "legacy-organizer", "action_id": aid})
+    assert legacy.json() == {"status": -1, "data": None}
+
+
+def test_legacy_reschedule_cannot_overlap_a_confirmed_member_event(environment):
+    client, engine, now, venue = environment
+    new_event = event_form(now[0], venue)
+    join(client, create(client, "legacy-organizer", new_event)["id"], "player-1")
+    legacy_start = now[0] + timedelta(hours=7)
+    with engine.begin() as conn:
+        legacy_id = conn.exec_driver_sql("""
+            INSERT INTO actions(title,place,max_num,state,open_time,close_time,staff_user_id,date,time_range)
+            VALUES ('legacy','legacy',4,2,?,?,3,'','')
+        """, (legacy_start.isoformat(), (legacy_start + timedelta(hours=1)).isoformat())).lastrowid
+        conn.exec_driver_sql("""
+            INSERT INTO records(user_id,action_id,sign_code,state)
+            SELECT id,?,'legacy-fixture',0 FROM users WHERE username='player-1'
+        """, (legacy_id,))
+    response = client.post("/admin/api/action/update", data={
+        "token": "operator", "id": legacy_id, "title": "legacy", "place": "legacy", "max_num": 4,
+        "staff_user_id": 3, "open_time": new_event["open_time"], "close_time": new_event["close_time"],
+    })
+    assert response.status_code == 409, response.text
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT open_time FROM actions WHERE id=?", (legacy_id,)).scalar_one() == legacy_start.isoformat()
+
+
 def test_twenty_members_compete_for_last_seat_and_replays_are_idempotent(environment):
     client, engine, now, venue = environment
     key = uuid4()

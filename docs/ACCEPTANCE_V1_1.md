@@ -45,6 +45,6 @@ python tests/e2e/member_booking.py
 
 ## 发布边界
 
-- 本次开发面向业务 PR，正式站切换单独等待授权。隔离浏览器验证只写虚构数据。正式场馆目录由运营人员核实后上架。
+- 本页记录最初候选的隔离验收。最终复核和正式部署记录见 [v1.1.0 发布记录](https://github.com/xSaaaaa/sports-club-manager/releases/tag/v1.1.0)。正式场馆目录由运营人员核实后上架。
 - 正式容器尚未配置微信公众号网页授权及开放平台网站应用扫码所需 AppID 和 Secret。微信真机 OAuth、聊天卡片增强依赖平台资质和配置。账号密码及受保护分享链接已通过核心验收。见 [微信接入说明](WECHAT_AUTH.md)。
 - Vue CLI 仍有既有 vendor 体积和运行时打包提示。两端构建可完成。

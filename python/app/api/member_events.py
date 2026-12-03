@@ -211,7 +211,11 @@ def detail(aid: int, token: ClubToken):
         info["late_leave"] = bool(times and times[1] - timedelta(hours=2) < now < times[1])
         info["checkin_opened"] = row["checkin_opened"] == 1
         if info["checkin_opened"] and not info["legacy"] and row["my_record"]:
-            record = fetch_one(conn, "SELECT sign_code,state FROM records WHERE id=:id", {"id": row["my_record"]})
+            record = fetch_one(conn, """
+                SELECT sign_code,state FROM records WHERE id=:id AND user_id=:uid AND action_id=:aid
+            """, {"id": row["my_record"], "uid": uid, "aid": aid})
+            if not record:
+                return info
             info["checkin_code"] = record["sign_code"] if record["state"] == 0 and info["status"] == "playing" else None
             info["checked_in"] = record["state"] == 1
         return info

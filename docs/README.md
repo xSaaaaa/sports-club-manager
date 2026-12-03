@@ -5,6 +5,7 @@
 - [架构](ARCHITECTURE.md)
 - [V1.1 SQLite 迁移](MIGRATION_V1_1.md)
 - [部署及回滚](DEPLOYMENT.md)
+- [管理员运营手册](OPERATIONS.md)
 - [V1.1 验收报告](ACCEPTANCE_V1_1.md)
 
 ## API Reference
