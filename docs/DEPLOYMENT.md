@@ -56,8 +56,8 @@ candidate up -d --no-build --pull never --wait
 以获准发布或回滚为目的恢复时，按确认过的方案使用指定项目、备份、镜像和端口。以下命令会操作当前选定部署。
 
 ```sh
-docker compose stop gateway backend
 sha256sum -c club.sqlite3.backup.sha256
+docker compose stop gateway backend
 docker compose run --rm --no-deps -T backend python -m app.backup restore < club.sqlite3.backup
 docker compose up -d --no-build --pull never --wait
 ```
