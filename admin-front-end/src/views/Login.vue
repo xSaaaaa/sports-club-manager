@@ -1,173 +1,53 @@
 <template>
-  <VCode :show="loginVCodeShow"
-         slider-text="Drag Slider to Complete Puzzle"
-         fail-text="Verification Failed, Please Try Again"
-         success-text="Verification Passed"
-         :range="5"
-         @success="onSubmitLogin"
-         @close="loginVCodeClose"
-  />
-  <div class="container">
-    <div class="form" >
-      <center>
-        <img width="130"  :src="require('@/assets/badminton.png')"/>
-      </center>
-      <!-- Customize: your club name -->
-      <h2 style="text-align: center;">My Club</h2>
-      <h2 style="text-align: center;">Administrator Login</h2>
-      <br/>
-      <label for="username">Username</label>
-      <lay-input type="text" prefix-icon="layui-icon-username" v-on:keyup.enter="" v-model="username" placeholder="Username"/>
-      <label for="password" style="margin-top: 10pt">Password</label>
-      <lay-input type="password" prefix-icon="layui-icon-password" v-on:keyup.enter="onLoginClick" v-model="password" placeholder="Password" />
-      <center>
-        <lay-button class="button" @click="onLoginClick" style="margin-top: 14pt" :disabled="disabled">
-          <lay-icon type="layui-icon-auz"></lay-icon> Login
-        </lay-button>
-        <p style="font-size: 12px; margin-top: 5pt"><a @click="openFindAccount" style="cursor: pointer;">Query Account</a> / <a @click="openResetPassword" style="cursor: pointer;">Password Reset</a></p>
-
-      </center>
-      <p style="font-size: 11px; margin-top: 9pt">*Administrators only. Please go to the client for other members!</p>
-    </div>
-    <div>
-      <p style="font-size: 10px; text-align: center; color: white" class="footer">
-        Sports Club Management System — Admin Backstage<br/>
-        Copyright &copy; 2024 My Club
-      </p>
-    </div>
-  </div>
+  <main class="admin-login">
+    <form @submit.prevent="submit">
+      <img :src="logo" width="52" height="52" alt="">
+      <h1>常网俱乐部</h1>
+      <p>管理后台</p>
+      <label for="admin-user">管理员账号</label>
+      <input id="admin-user" v-model.trim="username" autocomplete="username" required />
+      <label for="admin-password">密码</label>
+      <input id="admin-password" v-model="password" type="password" autocomplete="current-password" required />
+      <button type="submit" :disabled="busy">{{ busy ? '正在登录…' : '登录' }}</button>
+      <p v-if="message" role="alert">{{ message }}</p>
+      <a :href="$findUrl">会员入口</a>
+    </form>
+  </main>
 </template>
 
 <script>
-import { layer } from "@layui/layui-vue";
 import Cookies from 'js-cookie';
+import logo from '../../public/club.svg';
 
 export default {
-  data(){
-    return{
-      username: '',
-      password: '',
-      loginVCodeShow: false,
-      disabled: false
-    };
-  },
-  methods:{
-    openFindAccount() {
-      layer.open({
-        type: "iframe",
-        title: "Query Account",
-        area: ['320pt','370pt'],
-        content: this.$findUrl + "/adminFindAccount"
-      })
-    },
-    openResetPassword() {
-      layer.open({
-        id: "reset-password",
-        type: "iframe",
-        title: "Reset Password",
-        area: ['320pt','400pt'],
-        content: this.$findUrl +  "/adminResetPassword"
-      })
-    },
-    onLoginClick(){
-      if(this.username === '' || this.password === ''){
-        layer.msg("Username or Password can't be null！", { icon : 7, time: 1500});
-        return;
-      }
-      this.loginVCodeShow = true;
-    },
-    onSubmitLogin(){
-      this.loginVCodeShow = false;
-      this.disabled = true;
-      this.$http({
-        method: 'POST',
-        url: `/user/login?username=${encodeURIComponent(this.username)}&password=${encodeURIComponent(this.password)}`,
-      }).then((response) => {
-        this.disabled = false;
-        if(response.data.status === -2){
-          layer.msg('Username or Password is wrong！', { icon : 2, time: 1500});
+  data: () => ({ logo, username: '', password: '', busy: false, message: '' }),
+  methods: {
+    async submit() {
+      this.busy = true;
+      this.message = '';
+      try {
+        const body = new URLSearchParams({ username: this.username, password: this.password });
+        const { data } = await this.$http.post('/user/login', body);
+        if (data.status !== 0) {
+          this.message = '管理员账号或密码有误';
           return;
         }
-        if(response.data.status === -1){
-          layer.msg('Current Account is not administrator!', { icon : 7, time: 1500});
-          return;
-        }
-        //Cookies.set('token', response.data.data);
-        Cookies.set('token', response.data.data);
-        this.$router.push('/main');
-        layer.msg('Login Success!', { icon : 1, time: 1500});
-      }).catch((error) => {
-            // console.log(error);
-            layer.msg('Internet Error!', { icon : 2, time: 1500});
-            this.disabled = false;
-          }
-      );
-    },
-    loginVCodeClose(){
-      this.loginVCodeShow = false;
+        Cookies.set('admin_token', data.data, { sameSite: 'strict', secure: location.protocol === 'https:' });
+        await this.$router.replace('/main');
+      } catch { this.message = '暂时无法登录，请稍后重试'; }
+      finally { this.busy = false; }
     }
   }
-}
+};
 </script>
 
-<style>
-body {
-  font-family: Arial, sans-serif;
-  margin: 0;
-  padding: 0;
-  background-image: url(@/assets/loginbg5.png);
-  background-size: cover;
-}
-
-.container {
-  max-width: 500px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-}
-
-.form {
-  margin-top: -14vh;
-  background-color: rgb(186, 227, 175);
-  border-radius: 5px;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-  padding: 20px;
-  width: 100%;
-  max-width: 400px;
-  opacity: 0.92;
-}
-
-.form input {
-  display: block;
-  width: 94%;
-  border: none;
-  font-size: 16px;
-}
-
-.form button {
-  display: block;
-  width: 50%;
-  background-color: #009688;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.form label {
-  display: block;
-  font-weight: bold;
-  margin-bottom: 10px;
-}
-
-.footer {
-  position: fixed;
-  left: 0;
-  bottom: 5vh;
-  width: 100%;
-}
+<style scoped>
+.admin-login { min-height: 100vh; display: grid; place-items: center; padding: 18px; box-sizing: border-box; background: #163d2c; }
+form { width: min(100%, 420px); box-sizing: border-box; padding: clamp(22px, 6vw, 42px); background: #f7faee; border-radius: 16px; }
+h1 { margin: 16px 0 6px; font-size: 30px; }
+p { margin: 0 0 20px; color: #4c6355; }
+label, input, button { display: block; width: 100%; box-sizing: border-box; }
+label { margin: 15px 0 6px; }
+input { min-height: 44px; border-radius: 6px; border: 1px solid #b5c7b4; background: white; padding: 8px 12px; }
+button { margin: 22px 0 14px; min-height: 44px; border: 0; border-radius: 7px; background: #24553c; color: white; cursor: pointer; }
 </style>

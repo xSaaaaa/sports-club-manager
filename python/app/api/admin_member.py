@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
+from ..attendance import COUNT_ABSENCES
+from ..bookings import apply_membership_change
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
-from ..utils import PASSWORD_PATTERN, encrypt_md5
-from .common import token_verify_admin
+from ..utils import EMAIL_PATTERN, hash_password, PASSWORD_PATTERN
+from .common import replace_password, token_verify_admin
 
 router = APIRouter(prefix="/admin/api/member", tags=["admin-member"])
 
@@ -22,8 +24,8 @@ def query_members(
     name: str = Query(""),
     student_id: str = Query(""),
     state: int = Query(-1),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1),
 ):
     with tx() as conn:
         ok, _ = token_verify_admin(conn, token)
@@ -64,8 +66,8 @@ def query_review_members(
     token: str = Query(""),
     name: str = Query(""),
     student_id: str = Query(""),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1),
 ):
     with tx() as conn:
         ok, _ = token_verify_admin(conn, token)
@@ -93,8 +95,8 @@ def query_unsigned_members(
     token: str = Query(""),
     name: str = Query(""),
     student_id: str = Query(""),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1),
 ):
     with tx() as conn:
         ok, _ = token_verify_admin(conn, token)
@@ -123,7 +125,7 @@ def update_user_inf(
     token: str = Query(""),
     id: int = Query(...),
     username: str = Query(""),
-    state: int = Query(...),
+    state: int = Query(..., ge=-1, le=4),
     name: str = Query(""),
     student_id: str = Query(""),
     card_id: str = Query(""),
@@ -131,13 +133,21 @@ def update_user_inf(
     wechat_id: str = Query(""),
     email: str = Query(""),
 ):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
             return vo(-2, "Login Error")
 
         if int(admin["id"]) == int(id) and int(state) != int(admin.get("state") or 0):
             return vo(-1, "Banned Update Myself")
+
+        username = username.strip()
+        name = name.strip()
+        email = email.strip()
+        if (not username or len(username) > 30 or not name or len(name) > 40 or len(email) > 100
+                or (email and not EMAIL_PATTERN.fullmatch(email)) or len(phone) > 20
+                or len(student_id) > 32 or len(card_id) > 32 or len(wechat_id) > 50):
+            return vo(0, "会员资料格式无效")
 
         existing = fetch_one(conn, "select * from users where username=:u", {"u": username})
         if existing and int(existing.get("id") or 0) != int(id):
@@ -154,11 +164,13 @@ def update_user_inf(
                 return vo(2, "User Actions Exists")
             exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": 0, "uid": id})
 
-        if int(user.get("state") or 0) != 3 and int(state) == 3:
-            exec_one(conn, "delete from records where user_id=:uid", {"uid": id})
-            exec_one(conn, "delete from waiting where user_id=:uid", {"uid": id})
-            finished = fetch_one(conn, "select count(*) as c from actions where staff_user_id=:uid and state = 5", {"uid": id})
-            exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": int(finished["c"]) if finished else 0, "uid": id})
+        if int(user["state"]) != state:
+            apply_membership_change(conn, id, state)
+            if state == 3:
+                finished = fetch_one(conn, "select count(*) as c from actions where staff_user_id=:uid and state=5", {"uid": id})
+                exec_one(conn, "update users set unsigned_num=:num where ID=:uid", {"num": finished["c"], "uid": id})
+        if (user.get("email") or "").casefold() != email.casefold():
+            exec_one(conn, "delete from verifycode where user_id=:uid", {"uid": id})
 
         exec_one(
             conn,
@@ -180,10 +192,19 @@ def update_user_inf(
 
 @router.post("/updateUserPassword")
 def update_user_password(token: str = Query(""), user_id: int = Query(...), password: str = Query("")):
-    if not PASSWORD_PATTERN.match(password):
+    if len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password):
         return vo(-2, "Password Invalid!")
 
     with tx() as conn:
+        _, admin = token_verify_admin(conn, token)
+        if not admin:
+            return vo(-2, "Login Error")
+        if admin["id"] == user_id:
+            return vo(-1, "Banned Update Myself")
+        if not fetch_one(conn, "select 1 from users where ID=:id", {"id": user_id}):
+            return vo(0, "User Not Exist")
+    encoded = hash_password(password)
+    with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
             return vo(-2, "Login Error")
@@ -195,13 +216,13 @@ def update_user_password(token: str = Query(""), user_id: int = Query(...), pass
         if not user:
             return vo(0, "User Not Exist")
 
-        exec_one(conn, "update users set password=:pwd where ID=:id", {"pwd": encrypt_md5(password), "id": user_id})
+        replace_password(conn, user_id, encoded)
         return vo(1, "Successfully")
 
 
 @router.post("/deleteUser")
 def delete_user(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
             return vo(-2, "Login Error")
@@ -218,28 +239,41 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
             if in_charge and int(in_charge["c"]) > 0:
                 return vo(1, "User Actions Exists")
 
-        exec_one(conn, "delete from users where ID=:id", {"id": user_id})
+        params = {"id": user_id}
+        if any(fetch_one(conn, sql, params) for sql in (
+            "select 1 from records where user_id=:id limit 1",
+            "select 1 from waiting where user_id=:id limit 1",
+            "select 1 from actions where staff_user_id=:id limit 1",
+        )):
+            return vo(1, "该账号有关联球局记录，请停用账号")
+        if fetch_one(conn, """select 1 from club_history where kind='records'
+                   and cast(json_extract(payload,'$.user_id') as integer)=:id limit 1""", params):
+            return vo(1, "该账号有关联球局记录，请停用账号")
+        for table in ("tokens", "equipment", "verifycode", "oauth_identities"):
+            exec_one(conn, f"delete from {table} where user_id=:id", params)
+        exec_one(conn, "delete from transfer where send_user_id=:id or receive_user_id=:id", params)
+        exec_one(conn, "delete from users where ID=:id", params)
         return vo(2, "Successfully")
 
 
 @router.post("/passUser")
 def pass_user(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
 
         user = fetch_one(conn, "select * from users where ID=:id", {"id": user_id})
-        if not user or int(user.get("state") or 0) > 0:
+        if not user or user["state"] != -1:
             return vo(0, "User Not Exist")
 
-        exec_one(conn, "update users set state = 2 where ID=:id", {"id": user_id})
+        apply_membership_change(conn, user_id, 2)
         return vo(1, "Successfully")
 
 
 @router.post("/clearUserUnsigned")
 def clear_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -252,13 +286,14 @@ def clear_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
             return vo(1, "User Kind Not Match")
 
         u = exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": 0, "uid": user_id})
-        exec_one(conn, "update users set state = 2 where ID=:id", {"id": user_id})
+        if user["state"] == 1:
+            apply_membership_change(conn, user_id, 2)
         return vo(2, f"Successfully:{bool(u)}")
 
 
 @router.post("/resetUserUnsigned")
 def reset_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
@@ -272,11 +307,12 @@ def reset_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
 
         num = fetch_one(
             conn,
-            "select count(*) as c from records, actions where records.user_id = :uid and records.state = 0 and records.action_id = actions.ID and actions.state = 5",
+            COUNT_ABSENCES + " and r.user_id=:uid",
             {"uid": user_id},
         )
         u = exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": int(num["c"]) if num else 0, "uid": user_id})
-        exec_one(conn, "update users set state = 1 where ID = :uid and unsigned_num >= 3", {"uid": user_id})
+        if user["state"] == 2 and num and int(num["c"]) >= 3:
+            apply_membership_change(conn, user_id, 1)
         return vo(2, f"Successfully1:{bool(u)}")
 
 
@@ -311,10 +347,7 @@ def query_inbox_data(token: str = Query("")):
         total_members = fetch_one(conn, "select count(*) as c from users where state < 3 and state >= 0")
         total_stuffs = fetch_one(conn, "select count(*) as c from users where name like :n_pattern and student_id like :s_pattern and state = 3", {"n_pattern": "%%", "s_pattern": "%%"})
         total_records = fetch_one(conn, "select count(*) as c from records")
-        total_unsigned = fetch_one(
-            conn,
-            "select count(*) as c from records, actions where records.state = 0 and records.action_id = actions.id and actions.state = 5",
-        )
+        total_unsigned = fetch_one(conn, COUNT_ABSENCES)
         finished_actions = fetch_one(conn, "select count(*) as c from actions where title like :t_pattern and state=5", {"t_pattern": "%%"})
 
         unsign_list = fetch_all(conn, "select * from users where state >= 0 and state < 3 order by unsigned_num DESC, id ASC limit 5")

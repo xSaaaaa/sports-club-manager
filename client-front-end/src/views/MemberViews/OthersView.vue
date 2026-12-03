@@ -1,26 +1,26 @@
 <template>
   <van-toast v-model:show="loading" type="loading" overlay="true" duration="0"
-             forbid_click="true" message="Loading..."></van-toast>
+             forbid_click="true" message="加载中…"></van-toast>
   <van-tabs v-model:active="active" sticky offset-top="56" @change="onClickTab(name)" type="card" swipeable>
-    <van-tab title="Waitlist" name="1">
+    <van-tab title="候补名单" name="1">
       <van-pull-refresh
           pulling-text="Pull Down to Refresh..."
           loosing-text="Release to Refresh..."
-          loading-text="Loading..."
+          loading-text="加载中…"
           success-text="Refresh Successfully..."
           v-model="waitingRefresh"
           @refresh="onWaitingRefresh">
         <br/>
       <div v-if="waitingList.length === 0">
-        <van-empty description="No Relevant Waiting Records" />
+        <van-empty description="暂无候补记录" />
       </div>
       <van-row justify="center">
       <div v-for="item in waitingList">
         <van-cell-group inset style="min-width: 360px">
-          <van-cell title="Action">{{item.action_title}}</van-cell>
-          <van-cell title="Waiting for">{{item.action_user}}</van-cell>
-          <van-cell title="Queuing Rank">{{item.wait_rank}}</van-cell>
-          <van-cell><van-button @click="onCancelClick(item.id)" type="danger" size="small" icon="cross" :disabled="buttonDisabled">Quit Waiting</van-button></van-cell>
+          <van-cell title="球局">{{item.action_title}}</van-cell>
+          <van-cell title="候补中">{{item.action_user}}</van-cell>
+          <van-cell title="候补顺序">{{item.wait_rank}}</van-cell>
+          <van-cell><van-button @click="onCancelClick(item.id)" type="danger" size="small" icon="cross" :disabled="buttonDisabled">退出候补</van-button></van-cell>
         </van-cell-group>
         <br/>
       </div>
@@ -29,27 +29,27 @@
       <br/>
       <br/>
     </van-tab>
-    <van-tab title="Transfer Receipt" name="2">
+    <van-tab title="名额转让" name="2">
       <van-pull-refresh
           pulling-text="Pull Down to Refresh..."
           loosing-text="Release to Refresh..."
-          loading-text="Loading..."
+          loading-text="加载中…"
           success-text="Refresh Successfully..."
           v-model="transferRefresh"
           @refresh="onTransferRefresh">
       <br/>
         <div v-if="presentList.length === 0">
-          <van-empty description="No Transfers Available Yet" />
+          <van-empty description="暂无转让" />
         </div>
       <van-row justify="center">
       <div v-for="item in presentList">
         <van-cell-group inset style="min-width: 360px">
-          <van-cell title="Action Name">{{item.action_title}}</van-cell>
-          <van-cell title="Initiator">{{item.send_user}}</van-cell>
-          <van-cell title="Recipient">{{item.receive_user == '' ? 'Anyone' : item.receive_user}}</van-cell>
+          <van-cell title="球局名称">{{item.action_title}}</van-cell>
+          <van-cell title="发起人">{{item.send_user}}</van-cell>
+          <van-cell title="接收人">{{item.receive_user == '' ? 'Anyone' : item.receive_user}}</van-cell>
           <van-cell>
-            <van-button @click="onRefuseClick(item.id)" v-if="item.receive_user != ''" type="danger" size="small" icon="cross">Refuse</van-button>&nbsp
-            <van-button @click="onAcceptClick(item.id)" type="success" size="small" icon="success">Accept</van-button>
+            <van-button @click="onRefuseClick(item.id)" v-if="item.receive_user != ''" type="danger" size="small" icon="cross">拒绝</van-button>&nbsp
+            <van-button @click="onAcceptClick(item.id)" type="success" size="small" icon="success">接受</van-button>
           </van-cell>
         </van-cell-group>
         <br/>
@@ -97,9 +97,9 @@ export default {
     onCancelClick(id){
       this.currentId = id;
       showConfirmDialog({
-        title: 'Alarm',
-        confirmButtonText: 'Quit Waiting',
-        cancelButtonText: 'Cancel',
+        title: '确认操作',
+        confirmButtonText: '退出候补',
+        cancelButtonText: '取消',
         message:
             'After quiting waiting, you need to queue up again. Please consider carefully whether to quit from the waitlist!',
       }).then(() => {
@@ -110,7 +110,7 @@ export default {
             .then(response => {
               this.loading = false;
               if(response.status !== 200){
-                showFailToast("System Error");
+                showFailToast("系统错误");
                 this.buttonDisabled = false;
               }
               if(response.data.status === -2){
@@ -134,8 +134,8 @@ export default {
             })
             .catch(error => {
               this.loading = false;
-              console.log(error);
-              showFailToast("Internet Error");
+
+              showFailToast("网络错误");
               this.buttonDisabled = false;
             });
       }).catch(() => {});
@@ -143,9 +143,9 @@ export default {
     onRefuseClick(id){
       this.currentId = id;
       showConfirmDialog({
-        title: 'Alarm',
+        title: '确认操作',
         confirmButtonText: 'Refuse',
-        cancelButtonText: 'Cancel',
+        cancelButtonText: '取消',
         message:
             'After refusing to accept the transfer, the other party will need to initiate the transfer again. Please consider carefully.',
       }).then(() => {
@@ -177,7 +177,7 @@ export default {
               }
             })
             .catch(error => {
-              showFailToast("Internet Error");
+              showFailToast("网络错误");
               this.loading = false;
               this.buttonDisabled = false;
             });
@@ -190,7 +190,7 @@ export default {
           .then(response => {
             this.loading = false;
             if(response.status !== 200){
-              showFailToast("System Error");
+              showFailToast("系统错误");
               this.buttonDisabled = false;
             }
             if(response.data.status === -2){
@@ -211,13 +211,13 @@ export default {
               this.buttonDisabled = false;
             }
             if(response.data.status === 2){
-              showSuccessToast("The transfer has been successfully received. Please check the record in 'Participation' and attend the action on time.\n");
+              showSuccessToast("The transfer has been successfully received. Please check the record in '出场记录' and attend the action on time.\n");
               this.onTransferRefresh();
               this.buttonDisabled = false;
             }
           })
           .catch(error => {
-            showFailToast("Internet Error");
+            showFailToast("网络错误");
             this.buttonDisabled = false;
           });
     },
@@ -226,13 +226,13 @@ export default {
       this.$http.post('/waiting/queryWaiting?token='+Cookies.get('token'))
           .then(response => {
             this.loading = false;
-            console.log(response);
+
             if(response.status === 200 && response.data.status > 0){}
               this.waitingList = response.data.data;
             this.waitingRefresh = false;
           })
           .catch(error =>{
-            console.log(error);
+
             this.waitingRefresh = false;
           });
     },
@@ -246,7 +246,7 @@ export default {
             this.transferRefresh = false;
           })
           .catch(error =>{
-            console.log(error);
+
             this.loading = false;
             this.transferRefresh = false;
           });

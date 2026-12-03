@@ -42,7 +42,7 @@ const showCloseButton = ref(false)
 const qrcodeData = ref(null)
 
 const handleDecode = (data) => {
-  console.log('Decoded data:', data)
+
   emit('decode', data)
   qrcodeData.value = data
 
@@ -55,7 +55,7 @@ const closeScanner = () => {
 const handleInit = async (promise) => {
   try {
     const { capabilities } = await promise
-    console.log('Camera capabilities:', capabilities)
+
     showCloseButton.value = true
   } catch (error) {
     handleError(error)
@@ -65,8 +65,8 @@ const handleInit = async (promise) => {
 
 const handleError = (error) => {
   const errorMessages = {
-    NotAllowedError: '您需要授權瀏覽器访问攝像頭',
-    NotFoundError: '未檢測到安裝攝像頭',
+    NotAllowedError: '请授权浏览器访问摄像头，或手动输入签到码',
+    NotFoundError: '未检测到摄像头，请手动输入签到码',
     NotSupportedError: '所需安全環境不滿足(HTTPS、LocalHost)',
     NotReadableError: '攝像頭被佔用',
     OverconstrainedError: '未安裝合適的攝像頭',
@@ -76,7 +76,7 @@ const handleError = (error) => {
 
   const message = errorMessages[error.name] || 'ERROR: 攝像頭錯誤';
   showToast(message);
-  console.error(message);
+  emit('close');
 }
 
 defineExpose({ qrcodeData })

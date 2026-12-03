@@ -32,3 +32,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local database files
+*.sqlite3*
+badminton.db

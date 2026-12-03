@@ -23,6 +23,8 @@ def new_token() -> str:
 
 
 def parse_maybe_datetime(value: str | None) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
     if not value:
         return None
     s = value.strip()
@@ -60,3 +62,27 @@ def mask_equip_id(equip_id_md5: str) -> str:
     if len(s) <= 6:
         return s
     return s[:3] + "******" + s[-3:]
+
+
+def hash_password(password: str) -> str:
+    from hashlib import scrypt
+    from secrets import token_hex
+
+    salt = token_hex(16)
+    digest = scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3,
+                    maxmem=64 * 1024 * 1024, dklen=24)
+    return "$".join(("scrypt", salt, digest.hex()))
+
+
+def password_matches(password: str, encoded: str) -> bool:
+    from hashlib import scrypt
+    from hmac import compare_digest
+
+    if not encoded or len(password) > 256:
+        return False
+    if not encoded.startswith("scrypt$"):
+        return compare_digest(encrypt_md5(password), encoded)
+    _, salt, digest = encoded.split("$")
+    candidate = scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3,
+                       maxmem=64 * 1024 * 1024, dklen=24)
+    return compare_digest(candidate.hex(), digest)

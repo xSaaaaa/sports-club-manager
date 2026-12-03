@@ -1,6 +1,6 @@
 {
-  "name": "must-badminton-admin-end",
-  "version": "1.0.5",
+  "name": "cztc-admin",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
@@ -16,7 +16,6 @@
     "sass-loader": "^16.0.1",
     "vue": "^3.2.13",
     "vue-router": "^4.0.3",
-    "vue3-puzzle-vcode": "^1.1.7",
     "vuex": "^4.0.0"
   },
   "devDependencies": {
@@ -32,5 +31,11 @@
     "last 2 versions",
     "not dead",
     "not ie 11"
-  ]
+  ],
+  "overrides": {
+    "fast-uri": "3.1.9",
+    "@layui/layui-vue": {
+      "vue-i18n": "11.4.25"
+    }
+  }
 }

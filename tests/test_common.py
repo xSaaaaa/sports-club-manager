@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from contextlib import contextmanager
 
 import pytest
 
@@ -7,6 +8,12 @@ from app.api import common
 
 class DummyConn:
     pass
+
+
+@contextmanager
+def dummy_tx(**_options):
+    yield DummyConn()
+
 
 
 def test_token_verify_member_empty_token():
@@ -63,7 +70,7 @@ def test_login_common_admin_success(monkeypatch):
 
     def fake_fetch_one(_conn, sql, _params=None):
         if "from users" in sql:
-            return {"id": 9, "password": "ENC", "state": 4}
+            return {"id": 9, "password": "scrypt$test", "state": 4}
         pytest.fail(f"unexpected sql: {sql}")
 
     def fake_exec_one(_conn, _sql, _params=None):
@@ -72,10 +79,11 @@ def test_login_common_admin_success(monkeypatch):
 
     monkeypatch.setattr(common, "fetch_one", fake_fetch_one)
     monkeypatch.setattr(common, "exec_one", fake_exec_one)
-    monkeypatch.setattr(common, "encrypt_md5", lambda _s: "ENC")
+    monkeypatch.setattr(common, "password_matches", lambda _password, _hash: True)
     monkeypatch.setattr(common, "new_token", lambda: "tok-admin")
 
-    status, token = common.login_common(DummyConn(), "admin", "pwd", admin=True)
+    monkeypatch.setattr(common, "tx", dummy_tx)
+    status, token = common.login_common("admin", "pwd", admin=True)
     assert status == 0
     assert token == "tok-admin"
     assert calls["exec"] == 2
@@ -83,8 +91,9 @@ def test_login_common_admin_success(monkeypatch):
 
 def test_login_common_member_wrong_password(monkeypatch):
     monkeypatch.setattr(common, "fetch_one", lambda *_args, **_kwargs: {"id": 1, "password": "A", "state": 1})
-    monkeypatch.setattr(common, "encrypt_md5", lambda _s: "B")
+    monkeypatch.setattr(common, "password_matches", lambda _password, _hash: False)
 
-    status, token = common.login_common(DummyConn(), "u", "bad", admin=False)
+    monkeypatch.setattr(common, "tx", dummy_tx)
+    status, token = common.login_common("u", "bad", admin=False)
     assert status == -2
     assert token is None

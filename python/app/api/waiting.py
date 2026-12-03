@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
+from ..bookings import remove_wait
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..schedule import booking_open, club_now
 from .common import token_verify_member
 
 router = APIRouter(prefix="/api/waiting", tags=["waiting"])
@@ -11,7 +13,7 @@ router = APIRouter(prefix="/api/waiting", tags=["waiting"])
 
 @router.post("/waitCreate")
 def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: bool = Query(False)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
@@ -20,7 +22,7 @@ def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: boo
             return vo(-1, "Identify Incorrect")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action or int(action.get("state") or 0) != 2:
+        if not booking_open(action, club_now()):
             return vo(0, "No Action")
 
         members = fetch_one(conn, "select count(*) as c from records where action_id=:aid", {"aid": action_id})
@@ -53,7 +55,7 @@ def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: boo
 
 @router.post("/waitDelete")
 def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
-    with tx() as conn:
+    with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
@@ -65,12 +67,7 @@ def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
         if int(wait.get("user_id") or 0) != int(user["id"]):
             return vo(0, "User Not Match")
 
-        exec_one(
-            conn,
-            "update waiting set `rank` = `rank`-1 where action_id=:aid and `rank`>=:con_rank",
-            {"aid": wait["action_id"], "con_rank": wait["rank"]},
-        )
-        exec_one(conn, "delete from waiting where ID=:id", {"id": waiting_id})
+        remove_wait(conn, wait, "member-cancelled")
         return vo(1, "Delete Successful")
 
 
@@ -82,4 +79,5 @@ def query_waiting(token: str = Query("")):
             return vo(status)
 
         rows = fetch_all(conn, "select * from waiting_view where user_id=:uid", {"uid": user["id"]})
-        return vo(1, rows)
+        now = club_now()
+        return vo(1, [r for r in rows if booking_open({**r, "state": r["action_state"]}, now)])

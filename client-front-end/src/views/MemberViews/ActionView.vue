@@ -1,184 +1,86 @@
 <template>
-  <van-toast v-model:show="loading" type="loading" overlay="true" duration="0"
-             forbid_click="true" message="Loading..."></van-toast>
-  <Vcode :show="isShow"
-         slider-text="Drag Slider to Complete Puzzle"
-         fail-text="Verification Failed, Please Try Again"
-         success-text="Verification Passed"
-         :range="5"
-         @success="onSubmit"
-         @close="close"
-  />
-  <van-pull-refresh
-      pulling-text="Pull Down to Refresh..."
-      loosing-text="Release to Refresh..."
-      loading-text="Loading..."
-      success-text="Refresh Successfully..."
-      v-model="isLoading"
-      @refresh="onRefresh"
-  >
-    <div v-if="actionList.length === 0">
-      <van-empty description="No Activity to Participate in" />
-    </div>
-    <van-row justify="center">
-      <div v-for="item in actionList">
-        <van-cell-group inset style="min-width: 360px">
-          <van-cell :title="item.title"/>
-          <van-cell title="Location">{{item.place}}</van-cell>
-          <van-cell title="Date">{{item.date}}</van-cell>
-          <van-cell title="Time">{{item.time_range}}</van-cell>
-          <van-cell title="Maximum">{{item.max_num}} {{item.max_num > 1 ? "Persons" : "Person"}}</van-cell>
-          <van-cell title="Borrow a Racket">
-            <template #right-icon>
-              <van-switch v-model="borrow">
-              </van-switch>
-            </template>
-          </van-cell>
-          <van-cell>
-            <van-button @click="onClick(item.id)" :disabled="buttonDisabled" type="primary" size="small" icon="plus">Participate</van-button>
-          </van-cell>
-        </van-cell-group>
-        <br/>
-      </div>
-    </van-row>
-    <br/>
-    <br/>
-  </van-pull-refresh>
+  <main class="match-board">
+    <header class="match-heading">
+      <h1>网球球局</h1>
+      <van-button size="small" plain :loading="loading" @click="load">刷新</van-button>
+    </header>
+    <van-empty v-if="!loading && !matches.length" description="暂无开放报名的球局" />
+    <section v-else class="match-grid" aria-label="开放报名的球局">
+      <article v-for="match in matches" :key="match.id" class="match">
+        <header>
+          <span>{{ match.format || '网球' }}</span>
+          <h2>{{ match.title }}</h2>
+          <p>{{ match.date }} · {{ match.time_range }}</p>
+        </header>
+        <dl>
+          <dt>场地</dt><dd>{{ match.place }}</dd>
+          <dt v-if="match.registration_deadline">报名截止</dt><dd v-if="match.registration_deadline">{{ match.registration_deadline.replace("T", " ").slice(0, 16) }}</dd>
+          <dt>报名</dt><dd>{{ match.attending }} / {{ match.max_num }} 人 · 候补 {{ match.waiting }} 人</dd>
+          <dt v-if="match.organizer">组织者</dt><dd v-if="match.organizer">{{ match.organizer }}</dd>
+          <dt v-if="match.level">参考水平</dt><dd v-if="match.level">{{ match.level }}</dd>
+          <dt v-if="match.fee">费用</dt><dd v-if="match.fee">{{ match.fee }}</dd>
+        </dl>
+        <p v-if="match.description">{{ match.description }}</p>
+        <p class="rules">{{ match.rules || '报名开放期间可取消，空位按候补顺序补位。' }}</p>
+        <van-button block type="primary" :disabled="busy" @click="submit(match, match.attending >= match.max_num)">
+          {{ match.attending >= match.max_num ? '加入候补' : '报名球局' }}
+        </van-button>
+      </article>
+    </section>
+  </main>
 </template>
 
 <script>
-import Cookies from "js-cookie";
-import {showFailToast, showSuccessToast} from "vant";
-import { showConfirmDialog } from 'vant';
+import Cookies from 'js-cookie';
+import { showConfirmDialog, showFailToast, showSuccessToast } from 'vant';
 
 export default {
-  created(){
-    this.$memberVerify();
-    this.loading = true;
-    this.onRefresh();
-  },
-  data(){
-    return{
-      borrow: false,
-      isLoading: false,
-      isShow: false,
-      buttonDisabled: false,
-      loading: false,
-      currentId: -1,
-      actionList: []
-    };
-  },
+  data: () => ({ matches: [], loading: false, busy: false }),
+  created() { this.$memberVerify(); this.load(); },
   methods: {
-    onRefresh() {
-      this.isLoading = true;
-      this.$http.post('/action/queryAction?token='+Cookies.get('token'))
-          .then(response => {
-            this.loading = false;
-            this.isLoading = false;
-            if(response.status === 200 && response.data.status === 1)
-              this.actionList = response.data.data;
-          })
-          .catch(error =>{
-            console.log(error);
-          });
-    },
-    onClick(id) {
-      this.currentId = id;
-      this.isShow = true;
-    },
-    close(){
-      this.isShow = false;
-    },
-    onSubmit(){
+    async load() {
       this.loading = true;
-      this.isShow = false;
-      this.buttonDisabled = true;
-      this.$http.post('/action/attendAction?token='+Cookies.get('token')
-                          +`&action_id=${this.currentId}&borrow=${this.borrow}`)
-          .then(response => {
-            this.loading = false;
-            if(response.status !== 200){
-              showFailToast("System Error");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === -2){
-              this.$memberVerify();
-            }
-            if(response.data.status < 0){
-              showFailToast("Your account does not allow you to directly participate in actions!\n");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === 0){
-              showFailToast("The current action has closed for participation, please refresh the page!");
-              this.buttonDisabled = false;
-            }
-            else if(response.data.status === 1){
-              showFailToast("You have already participated or are on the waiting list for this event. You cannot participate multiple times!");
-              this.buttonDisabled = false;
-            }
-            else if(response.data.status === 2){
-              showConfirmDialog({
-                message:
-                    'Sorry, the current activity has reached the upper limit. Would you like to join the waiting list? During the open period, if a student cancels his/her participation, priority will be given to students on the waiting list. When the event closes for participation, the waitlist records for uncompleted redemptions will be deleted. You can check the waitlist results in "Participation" after the deadline is announced!',
-                confirmButtonText: 'Join Waitlist',
-                cancelButtonText: 'Cancel'
-              })
-                  .then(() => {
-                    this.addToWaitList();
-                  })
-                  .catch(() => {
-                    this.buttonDisabled = false;
-                  });
-            }
-            else if(response.data.status === 3){
-              showSuccessToast("Participation is successful. Please go to 'Participation' to check the record. Please attend on time.");
-              this.buttonDisabled = false;
-            }
-          })
-          .catch(error =>{
-            console.log(error);
-            showFailToast("Internet Error");
-            this.buttonDisabled = false;
-          });
-      //alert("报名活动：" + this.currentId);
+      try {
+        const { data } = await this.$http.post('/action/queryAction?token=' + Cookies.get('token'));
+        if (data.status === 1) this.matches = data.data;
+      } catch { showFailToast('加载球局失败，请重试'); }
+      finally { this.loading = false; }
     },
-    addToWaitList(){
-      this.loading = true;
-      this.$http.post('/waiting/waitCreate?token='+Cookies.get('token')
-          +`&action_id=${this.currentId}&borrow=${this.borrow}`)
-          .then(response => {
-            this.loading = false;
-            if(response.status !== 200){
-              showFailToast("System Error");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status < 0){
-              showFailToast("Your account does not allow you to add to waitlist!");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === 0){
-              showFailToast("The current action cannot be rescheduled, please refresh the page\n");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === 1){
-              showFailToast("The current action has generated new quotas. Please refresh the page and participate again.");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === 2){
-              showFailToast("The current action cannot be participated in repeatedly");
-              this.buttonDisabled = false;
-            }
-            if(response.data.status === 3){
-              showSuccessToast("Already added to the waiting list, please go to 'Transfer and Wait' to view the waiting record.");
-              this.buttonDisabled = false;
-            }
-          })
-          .catch(error =>{
-            console.log(error);
-            showFailToast("Internet Error");
-            this.buttonDisabled = false;
-          });
+    async submit(match, wait) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const body = new URLSearchParams({ token: Cookies.get('token'), action_id: match.id });
+        if (!wait) {
+          const { data } = await this.$http.post('/action/attendAction', body);
+          if (data.status === 3) return showSuccessToast('报名成功，请在出场记录中查看');
+          if (data.status !== 2) return showFailToast(data.status === 1 ? '你已报名或候补' : '当前无法报名');
+          try {
+            await showConfirmDialog({ title: '球局已满', message: '有人取消时，空位将按加入顺序补给候补会员。', confirmButtonText: '加入候补' });
+          } catch { return; }
+        }
+        const { data } = await this.$http.post('/waiting/waitCreate', body);
+        if (data.status === 3) showSuccessToast('已加入候补');
+        else showFailToast({ 1: '有空位了，请报名', 2: '你已报名或候补' }[data.status] || '当前无法候补');
+      } catch { showFailToast('提交失败，请重试'); }
+      finally { await this.load(); this.busy = false; }
     }
   }
-}
+};
 </script>
+
+<style scoped>
+.match-board { max-width: 1160px; margin: 0 auto; padding: 16px 16px 80px; }
+.match-heading { display: flex; align-items: center; justify-content: space-between; }
+.match-heading h1 { font-size: 26px; }
+.match-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.match { background: white; border: 1px solid #d9e3d7; border-radius: 14px; overflow: hidden; padding: 16px; }
+.match header { color: white; background: #163d2c; margin: -16px -16px 16px; padding: 18px; }
+.match header span { color: #dcf478; font-size: 14px; }
+.match h2 { font-size: 22px; margin: 8px 0; overflow-wrap: anywhere; }
+.match header p { margin: 0; color: #e2ebdf; }
+.match dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
+.match dt, .rules { color: #4c6355; }
+.match dd { margin: 0; overflow-wrap: anywhere; }
+.match p { line-height: 1.5; overflow-wrap: anywhere; }
+</style>

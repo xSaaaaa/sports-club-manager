@@ -1,15 +1,7 @@
 <template>
-  <Vcode :show="isShow"
-         slider-text="Drag Slider to Complete Puzzle"
-         fail-text="Verification Failed, Please Try Again"
-         success-text="Verification Passed"
-         :range="5"
-         @success="onSubmitQuery"
-         @close="close"
-  />
   <van-nav-bar
-      title="Query Username"
-      left-text="Back"
+      title="找回账号"
+      left-text="返回"
       left-arrow
       fixed
       @click-left="onClickLeft"
@@ -23,23 +15,23 @@
   <br/>
   <div v-if="step === 0">
     <van-cell-group inset>
-      <van-cell title="Please fill in the following information for username enquiry"/>
+      <van-cell title="请填写登记资料"/>
       <van-field
           v-model="student_name"
-          name="Name"
-          label="Name"
-          placeholder="Please fill in the name on your ID"
+          name="姓名"
+          label="姓名"
+          placeholder="请输入登记姓名"
       />
       <van-field
           v-model="student_id"
-          name="Student ID"
-          label="Student ID"
-          placeholder="Please fill in your student ID"
+          name="会员编号"
+          label="会员编号"
+          placeholder="请输入会员编号"
       />
     </van-cell-group>
     <br/>
     <br/>
-    <van-button round block icon="search" style="width: 50%; margin-left: 25%" type="primary" @click="onSubmitCheck">Query Username</van-button>
+    <van-button round block icon="search" style="width: 50%; margin-left: 25%" type="primary" @click="onSubmitCheck">找回账号</van-button>
   </div>
   <div v-if="step === 1">
     <van-empty image="search" v-if="state !== 0" :description="description" />
@@ -89,7 +81,7 @@ export default {
           .then(response =>{
             if(response.status !== 200){
               this.state = -1;
-              this.description = "System Error";
+              this.description = "系统错误";
             }
             if(response.data.status === -1){
               this.state = -1;
@@ -102,7 +94,7 @@ export default {
           }).
       catch(error =>{
         this.state = -1;
-        this.description = "Internet Error";
+        this.description = "网络错误";
       });
     },
     onSubmitCheck(){
@@ -115,12 +107,12 @@ export default {
       }
       if(this.student_id.length === 0){
         showToast({
-          message: 'The student ID cannot be empty.',
+          message: '请输入会员编号',
           position: 'top',
         });
         return;
       }
-      this.isShow = true;
+      this.onSubmitQuery();
     }
   }
 }

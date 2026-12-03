@@ -112,6 +112,9 @@ SCHEMA_DDL = [
         a.date AS action_date,
         a.time_range AS action_time_range,
         a.state AS action_state,
+        a.open_time,
+        a.close_time,
+        a.registration_deadline,
         r.borrow,
         r.id,
         r.sign_code,
@@ -132,6 +135,9 @@ SCHEMA_DDL = [
         a.time_range AS action_time_range,
         a.place AS action_place,
         a.state AS action_state,
+        a.open_time,
+        a.close_time,
+        a.registration_deadline,
         a.borrow_num,
         a.staff_user_id AS staff_id,
         u.name AS staff_name,
@@ -166,7 +172,11 @@ SCHEMA_DDL = [
         us.name AS send_user,
         us.id AS send_user_id,
         ur.name AS receive_user,
-        ur.id AS receive_user_id
+        ur.id AS receive_user_id,
+        a.state AS action_state,
+        a.open_time,
+        a.close_time,
+        a.registration_deadline
     FROM transfer t
     JOIN records r ON t.record_id = r.id
     JOIN actions a ON r.action_id = a.id
@@ -183,16 +193,36 @@ SCHEMA_DDL = [
         a.title AS action_title,
         u.name AS action_user,
         w.rank AS wait_rank,
-        w.user_id
+        w.user_id,
+        a.state AS action_state,
+        a.open_time,
+        a.close_time,
+        a.registration_deadline
     FROM waiting w
     JOIN actions a ON a.id = w.action_id
     JOIN users u ON u.id = w.user_id
     """,
 
-    # ── Seed data ───────────────────────────────────────────
-    # Password = MD5(salted "admin") — matches Java backend hash
-    """
-    INSERT OR IGNORE INTO users (id, username, password, name, card_id, phone, state, wechat_id, email, student_id, unsigned_num)
-    VALUES (1, 'admin', 'e16a0b342f7858669d605b120684254c', 'Admin', 'admin', '+8618888888888', 4, 'admin', 'admin@example.com', 'admin', 0)
-    """,
 ]
+
+TENNIS_COLUMNS = ("format", "level", "fee", "description", "rules", "registration_deadline")
+TENNIS_DDL = (
+    """CREATE TABLE IF NOT EXISTS club_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
+        source_id INTEGER NOT NULL, reason TEXT NOT NULL, payload TEXT NOT NULL,
+        archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS oauth_flows (
+        state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, channel TEXT NOT NULL,
+        app_id TEXT NOT NULL, expires INTEGER NOT NULL,
+        open_id TEXT, union_id TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS oauth_identities (
+        provider TEXT NOT NULL, app_id TEXT NOT NULL, open_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL, namespace TEXT, union_id TEXT,
+        PRIMARY KEY (provider, app_id, open_id), UNIQUE (provider, app_id, user_id)
+    )""",
+    """CREATE INDEX IF NOT EXISTS oauth_union ON oauth_identities(provider, namespace, union_id)""",
+    """CREATE INDEX IF NOT EXISTS records_action ON records(action_id, user_id)""",
+    """CREATE INDEX IF NOT EXISTS waiting_action ON waiting(action_id, rank)""",
+)

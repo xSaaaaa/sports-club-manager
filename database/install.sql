@@ -35,6 +35,7 @@ CREATE TABLE `actions` (
   `staff_user_id` int DEFAULT NULL,
   `wechat_url` varchar(1000) DEFAULT NULL,
   `borrow_num` int DEFAULT '0',
+  `checkin_opened` tinyint NOT NULL DEFAULT 0,
   PRIMARY KEY (`ID`),
   KEY `activity_FK` (`staff_user_id`),
   CONSTRAINT `activity_FK` FOREIGN KEY (`staff_user_id`) REFERENCES `users` (`ID`) ON DELETE SET NULL ON UPDATE CASCADE

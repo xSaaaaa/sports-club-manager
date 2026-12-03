@@ -1,21 +1,21 @@
 <template>
   <lay-layer v-model="loading" type="3" shade-close="false"/>
   <lay-layer v-model="disabled" type="3" shade-close="false"/>
-  <lay-layer v-model="editUserShow" title="Account Edit" :area="['600px', '620px']" z-index="1000">
+  <lay-layer v-model="editUserShow" title="编辑账号" :area="['600px', '620px']" z-index="1000">
     <lay-form :model="editUserInf">
       <lay-quote>Account Information</lay-quote>
       <lay-row space="10" style="margin-top: 10pt; width: 590px">
         <lay-col md="14">
-          <lay-form-item label="Username" prop="text" style="text-align: left"  label-width="100px" required>
+          <lay-form-item label="账号" prop="text" style="text-align: left"  label-width="100px" required>
             <lay-input v-model="editUserInf.username" type="test" style="width: 222px"></lay-input>
           </lay-form-item>
         </lay-col>
         <lay-col md="10">
-          <lay-form-item label="Status" prop="text">
+          <lay-form-item label="状态" prop="text">
             <lay-select v-model="editUserInf.state" placeholder="Select..." style="width: 150px">
-              <lay-select-option :value="0" label="Blocked"></lay-select-option>
-              <lay-select-option :value="1" label="Dishonest"></lay-select-option>
-              <lay-select-option :value="2" label="Normal"></lay-select-option>
+              <lay-select-option :value="0" label="停用"></lay-select-option>
+              <lay-select-option :value="1" label="限制报名"></lay-select-option>
+              <lay-select-option :value="2" label="正常"></lay-select-option>
             </lay-select>
           </lay-form-item>
         </lay-col>
@@ -23,17 +23,17 @@
       <lay-quote>Personal Information</lay-quote>
       <lay-row space="4" style="margin-top: 10pt; width: 590px">
         <lay-col md="12">
-          <lay-form-item label="Name" prop="text" style="text-align: left" required>
+          <lay-form-item label="姓名" prop="text" style="text-align: left" required>
             <lay-input v-model="editUserInf.name" type="text" style="width: 200px"></lay-input>
           </lay-form-item>
         </lay-col>
         <lay-col md="12">
-          <lay-form-item label="Card ID" prop="text" style="text-align: left" required>
+          <lay-form-item label="会员卡号" prop="text" style="text-align: left" required>
             <lay-input v-model="editUserInf.card_id" type="text" style="width: 200px"></lay-input>
           </lay-form-item>
         </lay-col>
         <lay-col md="24">
-          <lay-form-item label="Student ID" prop="text" style="text-align: left;" label-width="104px" required>
+          <lay-form-item label="会员编号" prop="text" style="text-align: left;" label-width="104px" required>
             <lay-input v-model="editUserInf.student_id" type="text" style="width: 466px"></lay-input>
           </lay-form-item>
         </lay-col>
@@ -41,24 +41,24 @@
       <lay-quote>Contact information</lay-quote>
       <lay-row space="4" style="margin-top: 10pt; width: 590px">
         <lay-col md="12">
-          <lay-form-item label="Phone" prop="text" style="text-align: left" required>
+          <lay-form-item label="手机号" prop="text" style="text-align: left" required>
             <lay-input v-model="editUserInf.phone" type="text" style="width: 200px"></lay-input>
           </lay-form-item>
         </lay-col>
         <lay-col md="12">
-          <lay-form-item label="Wechat ID" prop="text" style="text-align: left" required>
+          <lay-form-item label="微信号" prop="text" style="text-align: left" required>
             <lay-input v-model="editUserInf.wechat_id" type="text" style="width: 200px"></lay-input>
           </lay-form-item>
         </lay-col>
         <lay-col md="24">
-          <lay-form-item label="Email" prop="text" style="text-align: left">
+          <lay-form-item label="邮箱" prop="text" style="text-align: left">
             <lay-input v-model="editUserInf.email" type="text" style="width: 496px"></lay-input>
           </lay-form-item>
         </lay-col>
       </lay-row>
       <div style="text-align: right; margin-top: -3px;">
-        <lay-button @click="this.editUserShow = false"><lay-icon type="layui-icon-close"/> Cancel</lay-button>
-        <lay-button type="primary" style="margin-right: 20px" @click="onEditSubmit" :disabled="disabled"><lay-icon type="layui-icon-release"/> Submit</lay-button>
+        <lay-button @click="this.editUserShow = false"><lay-icon type="layui-icon-close"/> 取消</lay-button>
+        <lay-button type="primary" style="margin-right: 20px" @click="onEditSubmit" :disabled="disabled"><lay-icon type="layui-icon-release"/> 提交</lay-button>
       </div>
     </lay-form>
   </lay-layer>
@@ -74,22 +74,22 @@
       <lay-row>
         <lay-col md="24">
           <lay-breadcrumb style="margin-left: 6pt">
-            <lay-breadcrumb-item title="Accounts"></lay-breadcrumb-item>
-            <lay-breadcrumb-item title="Dishonesty"></lay-breadcrumb-item>
+            <lay-breadcrumb-item title="会员账号"></lay-breadcrumb-item>
+            <lay-breadcrumb-item title="缺席管理"></lay-breadcrumb-item>
           </lay-breadcrumb>
           <lay-col md="24" style="margin-top: 4pt">
-            <lay-input v-model="preQuery.name" size="sm" type="text" style="width: 120pt" placeholder="Name" prefix-icon="layui-icon-user"></lay-input>
-            <lay-input v-model="preQuery.student_id" size="sm" type="text" style="width: 180pt; margin-left: 10pt" placeholder="Student ID" prefix-icon="layui-icon-read"></lay-input>
+            <lay-input v-model="preQuery.name" size="sm" type="text" style="width: 120pt" placeholder="姓名" prefix-icon="layui-icon-user"></lay-input>
+            <lay-input v-model="preQuery.student_id" size="sm" type="text" style="width: 180pt; margin-left: 10pt" placeholder="会员编号" prefix-icon="layui-icon-read"></lay-input>
             <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">Query</lay-button>
           </lay-col>
         </lay-col>
       </lay-row>
     </template>
     <template #empty>
-      <lay-empty description="No Records"></lay-empty>
+      <lay-empty description="暂无记录"></lay-empty>
     </template>
     <template v-slot:operator="{ rowIndex }">
-      <lay-button size="xs" type="normal" :disabled="this.loading" @click="onEditShow(rowIndex)"><lay-icon type="layui-icon-tabs"/> Edit</lay-button>
+      <lay-button size="xs" type="normal" :disabled="this.loading" @click="onEditShow(rowIndex)"><lay-icon type="layui-icon-tabs"/> 编辑</lay-button>
       <lay-button size="xs" type="primary" :disabled="this.loading" @click="onClearSubmit(rowIndex)"><lay-icon type="layui-icon-fonts-clear"/>Dishonesty Clear</lay-button>
       <lay-button size="xs" type="warm" :disabled="this.loading" @click="onResetSubmit(rowIndex)"><lay-icon type="layui-icon-refresh"/>Dishonesty Reset</lay-button>
     </template>
@@ -135,13 +135,13 @@ export default {
         total: 0
       },
       columns:[
-        { title:"Username", width:"160px", resize:true, key:"username"},
-        { title:"Name", width:"160px", resize:true, key:"name" },
-        { title:"Student ID", width:"200px", resize:true, key:"student_id" },
-        { title:"Wechat ID", width:"160px", resize:true, key:"wechat_id"},
-        { title:"Phone", width:"160px", resize:true, key:"phone" },
-        { title:"Dishonest Points", width:"160px", resize:true, key:"unsigned_num" },
-        { title:"Status", width:"150px", resize:true, key:"status_name" },
+        { title:"账号", width:"160px", resize:true, key:"username"},
+        { title:"姓名", width:"160px", resize:true, key:"name" },
+        { title:"会员编号", width:"200px", resize:true, key:"student_id" },
+        { title:"微信号", width:"160px", resize:true, key:"wechat_id"},
+        { title:"手机号", width:"160px", resize:true, key:"phone" },
+        { title:"缺席次数", width:"160px", resize:true, key:"unsigned_num" },
+        { title:"状态", width:"150px", resize:true, key:"status_name" },
         { title:"Operation" , width: "320px" , fixed: "right", customSlot:"operator", key:"operator", ignoreExport: true }
       ],
       dataSource:[],
@@ -171,11 +171,11 @@ export default {
         this.query.student_id = this.preQuery.student_id;
         this.loading = true;
       }
-      this.$http.post(`/member/queryUnsignedMembers?token=${Cookies.get('token')}&name=${encodeURIComponent(this.query.name)}
+      this.$http.post(`/member/queryUnsignedMembers?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}
 &student_id=${encodeURIComponent(this.query.student_id)}&page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){
-              layer.msg('System Error', {icon: 2, time: 1500});
+              layer.msg('系统错误', {icon: 2, time: 1500});
               this.loading = false;
               return;
             }
@@ -199,7 +199,7 @@ export default {
             this.loading = false;
           })
           .catch(error => {
-            layer.msg('Internet Error!', {icon: 2, time: 1500});
+            layer.msg('网络错误', {icon: 2, time: 1500});
             this.loading = false;
           })
     },
@@ -207,11 +207,11 @@ export default {
       obj.status_name = '';
       switch(obj.state){
         case 0:
-          obj.status_name = 'Blocked'; break;
+          obj.status_name = '停用'; break;
         case 1:
-          obj.status_name = 'Dishonest'; break;
+          obj.status_name = '限制报名'; break;
         case 2:
-          obj.status_name = 'Normal'; break;
+          obj.status_name = '正常'; break;
       }
     },
     onEditShow(id){
@@ -226,7 +226,7 @@ export default {
         return;
       }
       this.disabled = true;
-      this.$http.post(`/member/updateUserInf?token=${Cookies.get('token')}&id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
+      this.$http.post(`/member/updateUserInf?token=${Cookies.get('admin_token')}&id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
 &card_id=${encodeURIComponent(this.editUserInf.card_id)}&phone=${encodeURIComponent(this.editUserInf.phone)}&state=${encodeURIComponent(this.editUserInf.state)}&wechat_id=${encodeURIComponent(this.editUserInf.wechat_id)}\
 &email=${encodeURIComponent(this.editUserInf.email)}&student_id=${encodeURIComponent(this.editUserInf.student_id)}`)
           .then(res => {
@@ -263,11 +263,11 @@ export default {
               this.editUserShow = false;
               layer.msg('Update Successfully',{icon: 1, time: 1500});
             }else{
-              layer.msg('System Error',{icon: 1, time: 1500});
+              layer.msg('系统错误',{icon: 1, time: 1500});
             }
           })
           .catch(res => {
-            layer.msg('Internet Error', {icon: 2, time: 1500})
+            layer.msg('网络错误', {icon: 2, time: 1500})
           });
     },
     onClearSubmit(index){
@@ -276,10 +276,10 @@ export default {
             title:"Query",
             icon: 3,
             btn: [
-              {text:'Confirm', callback: (id) => {
+              {text:'确认', callback: (id) => {
                   layer.close(id);
                   this.disabled = true;
-                  this.$http.post(`/member/clearUserUnsigned?token=${Cookies.get('token')}&user_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/member/clearUserUnsigned?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {
@@ -308,16 +308,16 @@ export default {
                           }
                           this.queryData();
                         }else{
-                          layer.msg('System Error',{icon: 1, time: 1500});
+                          layer.msg('系统错误',{icon: 1, time: 1500});
                         }
                       })
                       .catch(res => {
-                        layer.msg('Internet Error', {icon: 2, time: 1500})
+                        layer.msg('网络错误', {icon: 2, time: 1500})
                       })
 
                 }
               },
-              {text:'Cancel', callback: (id) => {
+              {text:'取消', callback: (id) => {
                   layer.close(id);
               }
               }
@@ -331,10 +331,10 @@ export default {
             title:"Query",
             icon: 3,
             btn: [
-              {text:'Confirm', callback: (id) => {
+              {text:'确认', callback: (id) => {
                   layer.close(id);
                   this.disabled = true;
-                  this.$http.post(`/member/resetUserUnsigned?token=${Cookies.get('token')}&user_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/member/resetUserUnsigned?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {
@@ -360,16 +360,16 @@ export default {
                           layer.msg('The current account has been reset successfully',{icon: 1, time: 1500});
                           this.queryData();
                         }else{
-                          layer.msg('System Error',{icon: 1, time: 1500});
+                          layer.msg('系统错误',{icon: 1, time: 1500});
                         }
                       })
                       .catch(res => {
-                        layer.msg('Internet Error', {icon: 2, time: 1500})
+                        layer.msg('网络错误', {icon: 2, time: 1500})
                       })
 
                 }
               },
-              {text:'Cancel', callback: (id) => {
+              {text:'取消', callback: (id) => {
                   layer.close(id);
                 }
               }

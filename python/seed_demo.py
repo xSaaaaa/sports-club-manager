@@ -6,7 +6,7 @@ Usage:
     .venv/bin/python python/seed_demo.py            # macOS / Linux
 
 Requires: backend running or at least the DB accessible.
-Defaults to SQLite (badminton.db in project root).
+For local development with a disposable SQLite database.
 """
 
 import os
@@ -16,10 +16,11 @@ from datetime import datetime, timedelta
 # Ensure we can import app modules
 sys.path.insert(0, os.path.dirname(__file__))
 
-from app.db import engine, tx, exec_one, fetch_one
-from app.utils import encrypt_md5
+from app.db import tx, exec_one, fetch_one
+from app.settings import settings
+from app.utils import hash_password
 
-PWD = encrypt_md5("Aa1$abcd")  # default demo password
+PWD = hash_password("Aa1$abcd")  # default demo password
 
 DEMO_USERS = [
     # (username, name, student_id, state, role)
@@ -33,8 +34,8 @@ DEMO_USERS = [
 
 DEMO_ACTIONS = [
     {
-        "title": "Tuesday Night Session",
-        "place": "Gym Court A",
+        "title": "【演示】晚间双打",
+        "place": "虚构场馆 A 场",
         "time_range": "20:00-22:00",
         "date": (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d"),
         "max_num": 4,
@@ -43,8 +44,8 @@ DEMO_ACTIONS = [
         "close_time": datetime.now() + timedelta(days=1),
     },
     {
-        "title": "Weekend Free Play",
-        "place": "Gym Court B",
+        "title": "【演示】周末自由练球",
+        "place": "虚构场馆 B 场",
         "time_range": "14:00-17:00",
         "date": (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%d"),
         "max_num": 6,
@@ -53,8 +54,8 @@ DEMO_ACTIONS = [
         "close_time": datetime.now() + timedelta(days=3),
     },
     {
-        "title": "Training Camp #12",
-        "place": "Main Court",
+        "title": "【演示】入门练球",
+        "place": "虚构场馆 C 场",
         "time_range": "09:00-12:00",
         "date": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d"),
         "max_num": 3,
@@ -66,7 +67,9 @@ DEMO_ACTIONS = [
 
 
 def main():
-    with tx() as conn:
+    if settings.production:
+        raise SystemExit("Demo data is disabled in production")
+    with tx(write=True) as conn:
         # ── Create demo users ────────────────────────
         for username, name, sid, state, _role in DEMO_USERS:
             exists = fetch_one(conn, "select id from users where username=:u", {"u": username})
