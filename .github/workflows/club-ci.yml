@@ -16,7 +16,7 @@ jobs:
     env:
       PYTHONPATH: python
       DB_TYPE: sqlite
-      SQLITE_PATH: ${{ runner.temp }}/cztc-test.sqlite3
+      SQLITE_PATH: /tmp/cztc-test.sqlite3
     steps:
       - uses: actions/checkout@v6
         with:
