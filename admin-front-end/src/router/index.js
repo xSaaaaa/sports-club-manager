@@ -95,42 +95,21 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to) => {
   NProgress.start();
-  if(to.name !== '404') {
-    if(to.name !== 'Login' && Cookies.get('admin_token') === undefined) {
-      if(from.name !== 'Login' && from.path !== '/'){
-        layer.msg( "请重新登录");
-      }
-      next('/login');
-    }
-    if(Cookies.get('admin_token') !== undefined){
-      try{
-        const response = await Service.post('/user/verify?token=' + Cookies.get('admin_token'));
-        if(response.status !== 200){
-          layer.msg("账号状态已变更，请重新登录");
-          Cookies.remove('admin_token');
-          next('/login');
-        }
-        if(response.data.status <= 0){
-          layer.msg("账号状态已变更，请重新登录");
-          Cookies.remove('admin_token');
-          next('/login');
-        }
-        if(to.name === 'Login' && response.data.status > 0)
-          next('/main');
-      }
-      catch (error) {
-        layer.msg("网络错误", {icon: 2});
-        Cookies.remove('admin_token');
-        next('/login');
-      }
-    }
+  if (to.meta?.title) document.title = to.meta.title;
+  if (to.name === '404') return;
+  const token = Cookies.get('admin_token');
+  if (!token) return to.name === 'Login' ? undefined : '/login';
+  try {
+    const { data } = await Service.post('/user/verify?token=' + token);
+    if (data.status > 0) return to.name === 'Login' ? '/main' : undefined;
+    layer.msg('账号状态已变更，请重新登录');
+  } catch {
+    layer.msg('暂时无法验证管理员会话');
   }
-  if (to.meta && to.meta.title) {
-    document.title = to.meta.title;
-  }
-  next();
+  Cookies.remove('admin_token');
+  if (to.name !== 'Login') return '/login';
 });
 
 router.afterEach(() => {

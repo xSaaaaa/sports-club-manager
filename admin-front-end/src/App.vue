@@ -1,5 +1,5 @@
 <template>
-  <lay-config-provider locale="en_US">
+  <lay-config-provider locale="zh_CN">
       <router-view/>
   </lay-config-provider>
 </template>

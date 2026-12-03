@@ -114,15 +114,15 @@
             <template #content>
               <lay-dropdown-menu>
                 <lay-dropdown-menu-item @click="queryData(0)"><span v-if="query.state===0"><lay-icon type="layui-icon-ok"/></span> All Status</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(1)"><span v-if="query.state===1"><lay-icon type="layui-icon-ok"/></span> In Preparation</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(1)"><span v-if="query.state===1"><lay-icon type="layui-icon-ok"/></span> 草稿</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(2)"><span v-if="query.state===2"><lay-icon type="layui-icon-ok"/></span> In Participating</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(3)"><span v-if="query.state===3"><lay-icon type="layui-icon-ok"/></span> Entry Closed</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(4)"><span v-if="query.state===4"><lay-icon type="layui-icon-ok"/></span> In Progress</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(5)"><span v-if="query.state===5"><lay-icon type="layui-icon-ok"/></span> Terminated</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(4)"><span v-if="query.state===4"><lay-icon type="layui-icon-ok"/></span> 进行中</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(5)"><span v-if="query.state===5"><lay-icon type="layui-icon-ok"/></span> 已结束</lay-dropdown-menu-item>
               </lay-dropdown-menu>
             </template>
           </lay-dropdown>
-          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">Query</lay-button>
+          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">查询</lay-button>
         </lay-col>
       </lay-row>
     </template>
@@ -132,7 +132,7 @@
     <template v-slot:operator="{ row, rowIndex }">
       <lay-button size="xs" type="normal" :disabled="this.loading" @click="onEditShow(rowIndex)" v-if="row.state < 4"><lay-icon type="layui-icon-edit"/> 编辑</lay-button>
       <lay-button size="xs" type="primary" :disabled="this.loading" @click="onEditShow(rowIndex)" v-if="row.state > 3"><lay-icon type="layui-icon-eye"/> 查看</lay-button>
-      <lay-button size="xs" :disabled="this.loading" style="background: deeppink; color: white" @click="queryMemberData(rowIndex)"><lay-icon type="layui-icon-form"/> Query Participants </lay-button>
+      <lay-button size="xs" :disabled="this.loading" style="background: deeppink; color: white" @click="queryMemberData(rowIndex)"><lay-icon type="layui-icon-form"/> 查看报名名单 </lay-button>
       <lay-button size="xs" type="danger" :disabled="this.loading" @click="onDeleteSubmit(rowIndex)"><lay-icon type="layui-icon-delete"/> 删除</lay-button>
     </template>
   </lay-table>
@@ -300,7 +300,7 @@ export default {
       obj.status_name = '';
       switch(obj.state){
         case 1:
-          obj.status_name = 'In Preparation'; break;
+          obj.status_name = '草稿'; break;
         case 2:
           obj.status_name = 'In Participating'; break;
         case 3:
@@ -308,7 +308,7 @@ export default {
         case 4:
           obj.status_name = 'In Process'; break;
         case 5:
-          obj.status_name = 'Terminated';
+          obj.status_name = '已结束';
       }
     },
     computedMemberStatusName(obj){
@@ -453,7 +453,7 @@ export default {
     onDeleteSubmit(index){
       layer.confirm(`Confirmation of deletion of action“${this.dataSource[index].title}”? Deletion will synchronize the deletion of all related records.`,
           {
-            title:"Query",
+            title:"查询",
             icon: 3,
             btn: [
               {text:'删除', callback: (id) => {
@@ -500,7 +500,7 @@ export default {
     onReleaseSubmit(){
       layer.confirm(`Whether to confirm the release of the event “${this.actionInf.title}”, after the release of all members can participate, and the event base information can not be modified.`,
           {
-            title:"Query",
+            title:"查询",
             icon: 3,
             btn: [
               {text:'发布', callback: (id) => {
@@ -559,7 +559,7 @@ export default {
     onStopRegisterSubmit(){
       layer.confirm(`Are you confirming the closure of the entry event “${this.actionInf.title}”? This will disqualify the member from participating in the action and will erase the associated candidacy record.`,
           {
-            title:"Query",
+            title:"查询",
             icon: 3,
             btn: [
               {text:'Close', callback: (id) => {
@@ -610,7 +610,7 @@ export default {
     onStopAction(){
       layer.confirm(`Whether to confirm the termination of the action “${this.actionInf.title}”? This will prevent relative stuff from continuing to verify the QR codes?`,
           {
-            title:"Query",
+            title:"查询",
             icon: 3,
             btn: [
               {text:'Terminate', callback: (id) => {

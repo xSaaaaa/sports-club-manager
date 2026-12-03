@@ -18,7 +18,7 @@
         <lay-col md="24" style="margin-top: 4pt">
           <lay-input v-model="preQuery.name" size="sm" type="text" style="width: 120pt" placeholder="会员姓名" prefix-icon="layui-icon-user"></lay-input>
           <lay-input v-model="preQuery.student_id" size="sm" type="text" style="width: 180pt; margin-left: 10pt" placeholder="球局名称" prefix-icon="layui-icon-flag"></lay-input>
-          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">Query</lay-button>
+          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-1)" :disabled="loading">查询</lay-button>
         </lay-col>
       </lay-row>
     </template>
@@ -139,7 +139,7 @@ export default {
         case 4:
           obj.action_state_name = 'In Process'; break;
         case 5:
-          obj.action_state_name = 'Terminated'; break;
+          obj.action_state_name = '已结束'; break;
       }
     },
     onResignClick(id){

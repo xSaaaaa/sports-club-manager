@@ -107,13 +107,13 @@
                 <lay-dropdown-menu-item @click="queryData(-1)"><span v-if="query.state===-1"><lay-icon type="layui-icon-ok"/></span> All Status</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(2)"><span v-if="query.state===2"><lay-icon type="layui-icon-ok"/></span> 正常</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(3)"><span v-if="query.state===3"><lay-icon type="layui-icon-ok"/></span> Duty Staffs</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(4)"><span v-if="query.state===4"><lay-icon type="layui-icon-ok"/></span> Administrators</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(4)"><span v-if="query.state===4"><lay-icon type="layui-icon-ok"/></span> 管理员</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(1)"><span v-if="query.state===1"><lay-icon type="layui-icon-ok"/></span> 限制报名</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(0)"><span v-if="query.state===0"><lay-icon type="layui-icon-ok"/></span> 停用</lay-dropdown-menu-item>
               </lay-dropdown-menu>
             </template>
           </lay-dropdown>
-          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-2)" :disabled="loading">Query</lay-button>
+          <lay-button type="primary" size="sm" style="margin-left: 10pt" prefix-icon="layui-icon-search" @click="queryData(-2)" :disabled="loading">查询</lay-button>
         </lay-col>
       </lay-row>
     </template>
@@ -397,7 +397,7 @@ export default {
     onDeleteSubmit(index){
       layer.confirm(`Are you confirming the deletion of the account “${this.dataSource[index].username}”, which will cause the data to be unrecoverable?`,
           {
-            title:"Query",
+            title:"查询",
             icon: 3,
             btn: [
               {text:'确认', callback: (id) => {

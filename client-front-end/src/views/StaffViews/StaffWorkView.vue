@@ -103,7 +103,7 @@ export default {
             if(response.data.status === 0)
               showFailToast("Please refresh the page and try again");
             if(response.data.status === 1)
-              showFailToast("Enrollment is not yet closed, please try again later.");
+              showFailToast("报名仍在开放，请先结束报名。");
             if(response.data.status === 2)
               showFailToast("Current account not on duty for this action");
             if(response.data.status === 3)
@@ -131,7 +131,7 @@ export default {
             if(response.data.status === 0)
               showFailToast("Please refresh the page and try again");
             if(response.data.status === 1)
-              showFailToast("Enrollment is not yet open, please try again later.");
+              showFailToast("当前无法结束球局，请检查球局状态。");
             if(response.data.status === 2)
               showFailToast("Current account not on duty for this action");
             if(response.data.status === 3)

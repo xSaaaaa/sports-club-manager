@@ -1,4 +1,11 @@
+/* Vant 4.10.2 icon font is served from the same origin. */
+@font-face {
+    font-family: "cztc-vant-icon";
+    src: url("./vant-icons.woff") format("woff");
+    font-display: block;
+}
 :root {
+    --van-icon-font-family: "cztc-vant-icon";
     --club-green: #163d2c;
     --club-light: #eef3e9;
     --club-lime: #dcf478;
