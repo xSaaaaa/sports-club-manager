@@ -259,6 +259,50 @@ def test_venues_reference_prices_staleness_and_holiday_separation(environment):
     assert api(client, "GET", ADMIN + f"/venues/history/venue_prices/{pid}", "operator")["items"]
 
 
+def test_optional_attendance_requires_the_event_owner_and_preserves_evidence(environment):
+    client, engine, now, venue = environment
+    aid = create(client, "player-1", event_form(now[0], venue))["id"]
+    for user in ("player-2", "player-3"):
+        join(client, aid, user)
+    path = f"{EVENTS}/{aid}/checkin"
+    api(client, "POST", path, "player-1", {}, status=409)
+    now[0] += timedelta(hours=4)
+    api(client, "POST", path, "player-2", {}, status=403)
+    api(client, "POST", path, "player-1", {})
+    code = api(client, "GET", f"{EVENTS}/{aid}", "player-2")["checkin_code"]
+    api(client, "POST", path, "player-1", {"code": code})
+    api(client, "POST", path, "player-1", {"code": code})
+    now[0] += timedelta(hours=1)
+    assert api(client, "GET", f"{EVENTS}/{aid}", "player-2")["checked_in"]
+    uid = api(client, "GET", CLUB + "/me", "player-3")["id"]
+    correction = f"{ADMIN}/events/{aid}/participants/{uid}/checkin"
+    api(client, "POST", correction, "operator", {"reason": "测试补签"})
+    assert api(client, "GET", f"{EVENTS}/{aid}", "player-3")["checked_in"]
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT sum(unsigned_num) FROM users").scalar_one() == 0
+        assert conn.exec_driver_sql("SELECT count(*) FROM club_audit WHERE kind='checked_in'").scalar_one() == 1
+        assert conn.exec_driver_sql("SELECT count(*) FROM club_audit WHERE kind='checkin_corrected'").scalar_one() == 1
+
+
+def test_admin_exception_resolution_preserves_queue_priority_and_audit(environment):
+    client, _, now, venue = environment
+    aid = create(client, "player-1", event_form(now[0], venue, capacity=2))["id"]
+    for user in ("player-2", "player-3"):
+        join(client, aid, user, True)
+    api(client, "POST", f"{EVENTS}/{aid}/report", "player-3", {"reason": "虚构测试举报"})
+    report = api(client, "GET", ADMIN + "/reports", "operator")["items"][0]
+    api(client, "POST", ADMIN + f"/reports/{report['id']}/resolve", "operator", {"reason": "虚构测试处理"})
+    uid = api(client, "GET", CLUB + "/me", "player-2")["id"]
+    api(client, "POST", f"{ADMIN}/events/{aid}/participants/{uid}/remove", "operator", {"reason": "测试异常移除"})
+    assert api(client, "GET", f"{EVENTS}/{aid}", "player-3")["my_confirmed"]
+    api(client, "POST", f"{ADMIN}/events/{aid}/cancel", "operator", {"reason": "测试管理员取消"})
+    assert api(client, "GET", f"{EVENTS}/{aid}", "player-3")["status"] == "canceled"
+    api(client, "GET", ADMIN + "/audit", "operator", status=403)
+    entries = api(client, "GET", ADMIN + "/audit", "super")["items"]
+    assert {"report_resolved", "participant_removed", "event_canceled"} <= {row["kind"] for row in entries}
+    assert "user_id" not in api(client, "GET", ADMIN + "/export", "super")["events"][0]
+
+
 def test_v11_upgrade_preserves_password_roles_links_and_attendance(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'old-club.sqlite3'}")
     monkeypatch.setattr(db, "engine", engine)
@@ -281,7 +325,9 @@ def test_v11_upgrade_preserves_password_roles_links_and_attendance(tmp_path, mon
         assert rows[1][:3] == (4, "superadmin", legacy_password)
         assert rows[2][:3] == (4, "admin", legacy_password)
         assert conn.exec_driver_sql("SELECT place,staff_user_id,checkin_opened,venue_id FROM actions").one() == ("原场馆资料", 1, 1, None)
-        assert conn.exec_driver_sql("SELECT sign_code,state FROM records").one() == ("preserved", 1)
+        assert conn.exec_driver_sql("SELECT sign_code,state,sign_time FROM records").one() == (
+            "preserved", 1, "2025-01-01 08:00:00"
+        )
         assert conn.exec_driver_sql("PRAGMA integrity_check").scalar_one() == "ok"
     assert not domain.level_eligible({"level_min": 3, "level_max": 5}, None)
     engine.dispose()
