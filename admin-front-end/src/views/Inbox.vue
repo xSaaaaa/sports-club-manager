@@ -65,8 +65,8 @@ export default {
       this.totalMembers = response.data.data.totalMembers;
       this.totalRecords = response.data.data.totalRecords;
       this.userInf = response.data.data.user_inf;
-      this.stuffMemberList = response.data.data.stuffMemberList;
-      this.unsignMemberList = response.data.data.unsignMemberList;
+      this.stuffMemberList = response.data.data.StuffMemberList ?? [];
+      this.unsignMemberList = response.data.data.UnsignMemberList ?? [];
 
     }).catch(error => {
       this.loading = false;
