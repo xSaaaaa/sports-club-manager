@@ -61,8 +61,6 @@ app.config.globalProperties.$memberVerify = function (){
                           Cookies.remove('token');
                           this.$router.push('/inbox');
                       }
-                      else if(response.data.data.state === 3)
-                          this.$router.push('/staff');
                   }).
                   catch(error =>{
                       Cookies.remove('token');

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import Cookies from "js-cookie";
-import HomeView from '@/views/HomeView.vue';
+import ClubHome from '@/views/MemberViews/ClubHome.vue';
+import { clubApi, eventReturn } from '@/clubApi';
 import RegisterView from '@/views/RegisterView.vue';
 import LoginView from "@/views/LoginView.vue";
 import LoginInbox from "@/views/LoginInbox.vue";
@@ -8,6 +9,7 @@ import StaffHomeView from '@/views/StaffViews/StaffHomeView.vue';
 
 const routes = [
   { path: "/wechat", component: () => import("@/views/WechatView.vue"), meta: { title: "微信登录 · 常网俱乐部" } },
+  { path: '/privacy', component: () => import('@/views/PrivacyView.vue'), meta: { title: '隐私说明 · 常网俱乐部' } },
   {
     path: '/',
     redirect: '/inbox',
@@ -57,11 +59,19 @@ const routes = [
   ,{
     path: '/main',
     name: 'MemberHomeView',
-    component: HomeView,
-    meta: {title: '常网俱乐部'},
+    component: ClubHome,
+    meta: {title: '常网俱乐部', club: true, active: true},
     children: [
-      { path: '',
-        redirect: '/main/action'},
+      { path: '', redirect: '/main/events' },
+      { path: 'events', component: () => import('@/views/MemberViews/ClubEvents.vue') },
+      { path: 'events/:id(\\d+)', component: () => import('@/views/MemberViews/ClubEventDetail.vue') },
+      { path: 'events/:id(\\d+)/edit', component: () => import('@/views/MemberViews/ClubEventForm.vue') },
+      { path: 'venues', component: () => import('@/views/MemberViews/ClubVenues.vue') },
+      { path: 'venues/:id(\\d+)', component: () => import('@/views/MemberViews/ClubVenues.vue') },
+      { path: 'create', component: () => import('@/views/MemberViews/ClubEventForm.vue') },
+      { path: 'mine', component: () => import('@/views/MemberViews/ClubMine.vue'), meta: { active: false } },
+      { path: 'mine/profile', component: () => import('@/views/MemberViews/ClubMine.vue') },
+      { path: 'notifications', component: () => import('@/views/MemberViews/ClubNotifications.vue'), meta: { active: false } },
       { path: 'membership',
         name: 'member_membership',
         component: () => import('../views/MemberViews/InboxView.vue')},
@@ -106,10 +116,22 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to) => {
   if (to.meta && to.meta.title) {
     document.title = to.meta.title; // 设置页面标题
   }
-  next();
+  if (!to.meta.club) return;
+  const next = eventReturn(to.path) || undefined;
+  if (!Cookies.get('token')) return { name: 'login', query: { next } };
+  try {
+    const user = await clubApi('/me');
+    if (to.meta.active && user.membership !== 'active') return { path: '/main/mine', query: { next } };
+  } catch (failure) {
+    if (failure.status === 401) {
+      Cookies.remove('token');
+      return { name: 'login', query: { next } };
+    }
+    if (to.path !== '/main/mine') return '/main/mine';
+  }
 });
 export default router
