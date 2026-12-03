@@ -22,6 +22,7 @@ def query_action(token: str = Query("")):
             return vo(-1)
 
         rows = fetch_all(conn, "select * from staff_action_view where staff_id=:sid order by ID DESC", {"sid": user["id"]})
+        rows = [row for row in rows if not row.pop("venue_id", None)]
         now = club_now()
         for row in rows:
             row["action_state"] = effective_state({**row, "state": row["action_state"]}, now)
@@ -37,8 +38,8 @@ def query_action_member(token: str = Query(""), action_id: int = Query(...)):
         if int(user.get("state") or 0) != 3:
             return vo(-1)
 
-        action = fetch_one(conn, "select staff_user_id from actions where ID=:id", {"id": action_id})
-        if not action or action["staff_user_id"] != user["id"]:
+        action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
+        if not action or action.get("venue_id") or action["staff_user_id"] != user["id"]:
             return vo(-1)
         rows = fetch_all(conn, "select * from staff_member_view where action_id=:aid", {"aid": action_id})
         return vo(1, rows)
@@ -54,7 +55,7 @@ def start_sign(token: str = Query(""), action_id: int = Query(...)):
             return vo(-1, "No Staff")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(0, "No Action")
         if action["state"] not in (2, 3):
             return vo(1, "Action State Error")
@@ -81,7 +82,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(-1, "No Staff")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(0, "No Action")
         if int(action.get("state") or 0) != 4:
             return vo(1, "Action State Error")
@@ -110,7 +111,7 @@ def query_sign(token: str = Query(""), sign_code: str = Query("")):
             return vo(0)
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if not action or action["staff_user_id"] != user["id"]:
+        if not action or action.get("venue_id") or action["staff_user_id"] != user["id"]:
             return vo(2)
         mem = fetch_one(conn, "select name,student_id from user_view where ID=:id and state in (1,2)", {"id": record["user_id"]})
 
@@ -153,7 +154,7 @@ def finish_sign(token: str = Query(""), sign_code: str = Query("")):
         if not record:
             return vo(0, "No Record")
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if not action or int(action.get("staff_user_id") or 0) != int(user["id"]):
+        if not action or action.get("venue_id") or int(action.get("staff_user_id") or 0) != int(user["id"]):
             return vo(2, "Staff Not Match")
         if record["state"] == 1:
             return vo(1, "Finished Sign")
@@ -161,7 +162,7 @@ def finish_sign(token: str = Query(""), sign_code: str = Query("")):
             return vo(0, "Member is no longer eligible")
         if action and int(action.get("state") or 0) < 4:
             return vo(3, "Action no Begin")
-        if not during_event(action, club_now()) or action["state"] == 5:
+        if not during_event(action, club_now()) or action["state"] != 4:
             return vo(4, "Finished Action")
 
         exec_one(conn, "update records set state=:state where id=:rid", {"state": 1, "rid": record["id"]})

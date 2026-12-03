@@ -64,8 +64,11 @@
     <lay-layout>
       <lay-side>
         <lay-menu v-model:selected-key="selectedKey" inverted="true" v-model:openKeys="openKeys" :tree="true" @change-selected-key="onMenuClicked">
+          <lay-menu-item id="9">
+            <lay-icon type="layui-icon-home"/> 俱乐部维护
+          </lay-menu-item>
           <lay-menu-item id="1">
-            <lay-icon type="layui-icon-home"/> 首页
+            <lay-icon type="layui-icon-home"/> 历史总览
           </lay-menu-item>
           <lay-sub-menu id="A">
             <template #title>
@@ -73,9 +76,6 @@
             </template>
             <lay-menu-item id="2">
               <lay-icon type="layui-icon-user"/> 管理
-            </lay-menu-item>
-            <lay-menu-item id="3">
-              <lay-icon type="layui-icon-vercode"/> 审核
             </lay-menu-item>
             <lay-menu-item id="4">
               <lay-icon type="layui-icon-face-cry"/> 缺席管理
@@ -86,7 +86,7 @@
               <lay-icon type="layui-icon-template"/> 球局
             </template>
             <lay-menu-item id="5">
-              <lay-icon type="layui-icon-addition"/> 创建球局
+              <lay-icon type="layui-icon-addition"/> 管理员代发
             </lay-menu-item>
             <lay-menu-item id="6">
               <lay-icon type="layui-icon-app"/> 管理
@@ -154,6 +154,7 @@ export default {
       userInf:{
       },
       route_inf:[
+        {id:"9", path:"/main/club"},
         {id:"1", path:"/main/inbox"},
         {id:"2", path:"/main/user"},
         {id:"3", path:"/main/user/approve"},

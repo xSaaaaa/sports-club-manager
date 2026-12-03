@@ -33,7 +33,12 @@ const routes = [
     meta:{title: "常网俱乐部后台"},
     children:[
       { path: '',
-        redirect: '/main/inbox'},
+        redirect: '/main/club'},
+      {
+        path: '/main/club',
+        component: () => import('@/views/ClubOperations.vue'),
+        meta: {title: '常网俱乐部后台 · 俱乐部维护'},
+      },
       {
         path: '/main/inbox',
         component: () => import('@/views/Inbox.vue'),

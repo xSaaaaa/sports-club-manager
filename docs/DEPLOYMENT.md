@@ -1,5 +1,7 @@
 # 部署、备份与回滚
 
+V1.1 先按 [SQLite 迁移说明](MIGRATION_V1_1.md) 演练恢复和升级。候选使用独立的 `-p`、回环端口与持久卷。执行 Compose 时显式指定基础 `-f docker-compose.yml`，候选无需加载生产反代覆盖。
+
 通过 XPipe 核实目标 ECS、Docker、磁盘、端口、DNS 和 TLS 后，在 `/opt/cz-tennis-club` 使用独立 Compose 项目 `cz-tennis-club`。默认绑定 `127.0.0.1:18080`，可经 SSH 端口转发验收，保留共享反代现有设置。
 
 ## 构建与配置
@@ -8,7 +10,7 @@
 
 在首次启动前，用权限 0600 创建 `.env.secrets`，将随机的至少 16 位密码写入 `BOOTSTRAP_ADMIN_PASSWORD`。登录并接管后，移除首次初始化变量，重建后端容器以移除环境中的初始秘密。需要找回密码时配置 SMTP，并从真实客户端检查投递。微信秘密配置见 [微信接入](WECHAT_AUTH.md)。
 
-通过 `docker compose ps` 和 `curl -fsS http://127.0.0.1:18080/healthz` 检查健康。用 `docker image inspect` 核对运行镜像的 `org.opencontainers.image.revision` 与 `RELEASE_SHA`，验收会员端、后台和账号登录。在独立 Compose 项目、端口和卷中恢复备份，验证迁移、报名、候补、转让及签到。同一快照再次启动后核对完整性、唯一索引及数据计数。测试账号和球局仅写入验收库。
+通过 `docker compose ps` 和 `curl -fsS http://127.0.0.1:18080/healthz` 检查健康。用 `docker image inspect` 核对运行镜像的 `org.opencontainers.image.revision` 与 `RELEASE_SHA`。真实备份在独立 Compose 卷恢复并启动，核对迁移、数据关系和完整性，重启后重复核对。报名、候补、转让及签到写入验收使用另一个只含虚构数据的库。
 
 ## 公网验收
 
@@ -16,7 +18,11 @@
 
 ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.public.yml`。该文件仅将网关接入现有 `netbird_netbird` 网络，以域名匹配专用 Traefik 路由，并使用现有 Let's Encrypt 解析器签发与续期。后端与持久卷留在项目私网，宿主机网关端口绑定回环。Nginx 仅信任 Traefik 在共享网络上的单个地址。Traefik 容器重建或网络地址变更后，核对 `set_real_ip_from`，再从两个来源复测客户端 IP 与 `429`。认证限流为每客户端每分钟 12 次，突发额度为 12 次。站点入口提供 [隐私说明](https://club.tennis.autokraft.cn/privacy)。
 
+每次更新版本目录的公网 Nginx 覆盖时，从目标 Git SHA 的 `deploy/nginx.conf` 复核站点特有的代理、隐私页和入口配置。V1.1 公网覆盖必须包含 `/api/club/login` 与 `/api/club/apply` 的认证限流和来源地址覆盖，以及场馆页面所需的 CSP。用 `nginx -t` 核验配置，再替换俱乐部网关。正式版本、镜像摘要和备份记录见 [发布记录](https://github.com/xSaaaaa/sports-club-manager/releases/tag/v1.1.0)。
+
 微信和 SMTP 可独立启用。缺少真实凭据时保留账号密码登录，微信入口隐藏，邮件找回保持未启用。微信需配置微信平台审核过的 AppID、授权域名与回调，并将对应 Secret 放入 `.env.secrets`。详见 [微信登录接入](WECHAT_AUTH.md)。SMTP 需配置 `SMTP_HOST`、`SMTP_USER` 和 `SMTP_FROM`，将 `SMTP_PASSWORD` 写入 `.env.secrets`。需要指定端口时在 `.env.secrets` 设置 `SMTP_PORT`，默认 `587` 使用 STARTTLS，`465` 使用隐式 TLS。启用后使用真实邮箱验证投递及一次性验证码消费。
+
+上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录并签发首批邀请码。已有球局地点按原样保留。
 
 ## 备份、升级和恢复
 
@@ -35,7 +41,22 @@ sha256sum -c club.sqlite3.backup.sha256
 
 首次上线含唯一索引迁移的版本时，先对升级前快照演练。核对席位数、候补和 `club_history`。该迁移会归档重复及无法关联的业务行，并撤销有冲突的会话。需要回到迁移前版本时，先备份当前数据库，再根据数据保留要求选择兼容的快照。
 
+以下恢复命令以独立候选为例。在候选目录执行前，确认 `RELEASE_SHA` 指向候选镜像，当前目录含基础 Compose 和拟恢复的快照文件。
+
 ```sh
+export CLUB_PORT=18111
+export CLUB_SECRETS_FILE=./candidate.secrets
+candidate() { docker compose -f docker-compose.yml -p cztc-v11-restore "$@"; }
+sha256sum -c club.sqlite3.backup.sha256
+candidate stop gateway backend
+candidate run --rm --no-deps -T backend python -m app.backup restore < club.sqlite3.backup
+candidate up -d --no-build --pull never --wait
+```
+
+以获准发布或回滚为目的恢复时，按确认过的方案使用指定项目、备份、镜像和端口。以下命令会操作当前选定部署。
+
+```sh
+sha256sum -c club.sqlite3.backup.sha256
 docker compose stop gateway backend
 docker compose run --rm --no-deps -T backend python -m app.backup restore < club.sqlite3.backup
 docker compose up -d --no-build --pull never --wait

@@ -22,7 +22,7 @@ def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: boo
             return vo(-1, "Identify Incorrect")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not booking_open(action, club_now()):
+        if not action or action.get("venue_id") or not booking_open(action, club_now()):
             return vo(0, "No Action")
 
         members = fetch_one(conn, "select count(*) as c from records where action_id=:aid", {"aid": action_id})
@@ -66,6 +66,9 @@ def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
 
         if int(wait.get("user_id") or 0) != int(user["id"]):
             return vo(0, "User Not Match")
+        action = fetch_one(conn, "select * from actions where ID=:id", {"id": wait["action_id"]})
+        if action and action.get("venue_id"):
+            return vo(0, "请从球局详情退出候补")
 
         remove_wait(conn, wait, "member-cancelled")
         return vo(1, "Delete Successful")

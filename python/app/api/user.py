@@ -178,6 +178,8 @@ def register(
     student_id: str = Query(""),
     email: str = Query(""),
 ):
+    if settings.is_sqlite:
+        return vo(-1, "请使用邀请码申请入会")
     if (not username.strip() or len(username) > 30 or not name.strip() or len(name) > 40
             or not EMAIL_PATTERN.fullmatch(email) or len(email) > 100 or len(phone) > 20
             or len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password)):

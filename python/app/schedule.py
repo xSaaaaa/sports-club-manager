@@ -37,6 +37,8 @@ def booking_open(action: dict | None, now: datetime) -> bool:
 
 
 def transfer_open(action: dict | None, now: datetime) -> bool:
+    if action and action.get("venue_id") is not None:
+        return False
     times = event_times(action) if action else None
     return bool(times and action["state"] in (2, 3) and now < times[1]
                 and (action["state"] == 3 or now >= times[0]))
@@ -48,6 +50,9 @@ def during_event(action: dict, now: datetime) -> bool:
 
 
 def effective_state(action: dict, now: datetime) -> int:
+    times = event_times(action)
+    if action.get("venue_id") is not None and action["state"] in (2, 3, 4) and times and now >= times[2]:
+        return 5
     if action["state"] == 2 and not booking_open(action, now):
         return 3
     return action["state"]

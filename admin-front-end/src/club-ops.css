@@ -1,0 +1,21 @@
+.club-ops { padding: 18px; max-width: 1050px; color: #203a2f; }
+.club-ops h1 { font-size: 25px; margin: 0 0 16px; }
+.club-ops h2 { font-size: 17px; font-weight: 700; margin: 0 0 8px; }
+.club-ops p { margin: 7px 0; }
+.club-ops small { color: #52665b; font-size: 12px; }
+.ops-nav, .ops-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.club-ops button { background: #f7faf5; border: 1px solid #a5bbab; color: #244c38; padding: 6px 10px; min-height: 36px; border-radius: 6px; cursor: pointer; }
+.club-ops button.selected { background: #245441; color: #fff; border-color: #245441; }
+.club-ops button:disabled { opacity: .6; cursor: default; }
+.ops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; }
+.ops-panel { padding: 13px; margin: 8px 0; border: 1px solid #d1ded2; border-radius: 10px; background: #fff; overflow-wrap: anywhere; }
+.ops-metric { display: block; font-size: 27px; color: #26523d; }
+.ops-form { display: grid; gap: 8px; max-width: 560px; }
+.ops-form label { display: grid; gap: 4px; }
+.ops-form label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; }
+.club-ops input:not([type=checkbox]), .club-ops select, .club-ops textarea { box-sizing: border-box; padding: 6px 8px; color: #203a2f; background: #fff; border: 1px solid #b0c1b4; border-radius: 6px; min-height: 36px; max-width: 100%; }
+.ops-error { color: #852a20; background: #fff1ed; padding: 8px; border-radius: 6px; }
+.club-ops dialog { border: 1px solid #9eb3a3; border-radius: 12px; width: min(420px, 86vw); padding: 16px; }
+.club-ops dialog::backdrop { background: #173a3080; }
+.ops-list { margin: 8px 0; padding-left: 20px; }
+.club-ops pre { white-space: pre-wrap; }

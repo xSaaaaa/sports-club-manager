@@ -7,7 +7,7 @@
         <span>CZ Tennis Club</span>
       </div>
       <h1>常网俱乐部</h1>
-      <p>查看常州网球球局、报名候补和管理出场记录。</p>
+      <p>自己发起球局，查找场馆，和常州球友一起打网球。</p>
       <div class="welcome-actions">
         <router-link class="club-button primary" to="/login">账号密码登录</router-link>
         <a v-if="wechatEnabled" class="club-button" href="/api/wechat/start">微信登录</a>
@@ -19,6 +19,7 @@
 
 <script>
 import Cookies from 'js-cookie';
+import { clubApi } from '@/clubApi';
 import logo from '../../public/club.svg';
 
 export default {
@@ -26,11 +27,10 @@ export default {
   async created() {
     if (Cookies.get('token')) {
       try {
-        const { data } = await this.$http.post('/user/verify?token=' + Cookies.get('token'));
-        if (data.status > 0) return this.$router.replace(data.data.state === 3 ? '/staff' : '/main');
-        Cookies.remove('token');
-      } catch {
-        // Keep sign-in and registration available during a failed verification.
+        const data = await clubApi('/me');
+        return this.$router.replace(data.membership === 'active' ? '/main' : '/main/mine');
+      } catch (failure) {
+        if (failure.status === 401) Cookies.remove('token');
       }
     }
     try {

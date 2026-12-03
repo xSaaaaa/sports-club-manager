@@ -16,7 +16,9 @@ from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..settings import settings
 from ..utils import PASSWORD_PATTERN, hash_password, password_matches
-from .common import account_password, issue_session, token_verify_member
+from .common import account_password, active_member, issue_session, token_verify_member
+from .club_members import consume_invite
+from ..club import Level, audit
 
 router = APIRouter(prefix="/api/wechat", tags=["wechat"])
 BROWSER_COOKIE = "cztc_oauth_browser"
@@ -30,6 +32,9 @@ class Enrollment(BaseModel):
     password: str = Field(min_length=1, max_length=128)
     name: str = Field(default="", max_length=40)
     email: str = Field(default="", max_length=100)
+    invite_code: str = Field(default="", max_length=100)
+    tennis_level: Level | None = None
+    district: str = Field(default="", max_length=40)
 
 
 class Unlink(BaseModel):
@@ -196,9 +201,11 @@ def consume_flow(conn, flow):
 
 
 def issue_member_session(conn, uid):
-    user = fetch_one(conn, "select state from users where ID=:uid", {"uid": uid})
+    user = fetch_one(conn, "select * from users where ID=:uid", {"uid": uid})
     state = user["state"] if user else 0
-    return vo(state, issue_session(conn, uid)) if state in (1, 2, 3) else vo(state)
+    if user and (active_member(user) or state in (-3, -1, 0, 1)):
+        return vo(2 if state == 4 else (-4 if state == -3 else state), issue_session(conn, uid))
+    return vo(state)
 
 
 @router.post("/complete")
@@ -217,14 +224,14 @@ def complete(request: Request):
 
 @router.post("/bind")
 def bind(request: Request, data: Enrollment):
-    lookup = "select id,password,state from users where username=:name"
+    lookup = "select * from users where username=:name"
     params = {"name": data.username.strip()}
     with tx() as conn:
         snapshot = pending_flow(conn, request)
         user = fetch_one(conn, lookup, params) if snapshot else None
     if not snapshot:
         raise HTTPException(400, "授权已失效，请重新登录")
-    if not user or user["state"] not in (1, 2, 3) or not password_matches(data.password, user["password"] or ""):
+    if not user or not (active_member(user) or user["state"] == 1) or not password_matches(data.password, user["password"] or ""):
         raise HTTPException(403, "会员账号或密码有误")
 
     with tx(write=True) as conn:
@@ -245,25 +252,36 @@ def bind(request: Request, data: Enrollment):
 def register(request: Request, data: Enrollment):
     from ..utils import EMAIL_PATTERN
 
-    if not data.username.strip() or not data.name.strip() or not EMAIL_PATTERN.fullmatch(data.email) or not PASSWORD_PATTERN.fullmatch(data.password):
-        raise HTTPException(422, "请填写账号、姓名、有效邮箱及符合要求的密码")
+    if (not data.username.strip() or not data.name.strip() or (data.email and not EMAIL_PATTERN.fullmatch(data.email))
+            or not PASSWORD_PATTERN.fullmatch(data.password)):
+        raise HTTPException(422, "请填写账号、昵称及符合要求的密码")
+    if not data.invite_code or data.tennis_level is None:
+        raise HTTPException(422, "请填写邀请码和自评水平")
     with tx() as conn:
         snapshot = pending_flow(conn, request)
     if not snapshot:
         raise HTTPException(400, "授权已失效，请重新登录")
     params = {"username": data.username.strip(), "name": data.name.strip(), "email": data.email,
-              "password": hash_password(data.password), "member": token_hex(5).upper()}
+              "password": hash_password(data.password), "member": token_hex(5).upper(),
+              "level": data.tennis_level, "district": data.district.strip()}
     with tx(write=True) as conn:
         flow = pending_flow(conn, request)
         if flow != snapshot:
             raise HTTPException(400, "授权已失效，请重新登录")
         if find_identity(conn, flow) or fetch_one(conn, "select ID from users where username=:username", params):
             raise HTTPException(409, "账号或微信身份已经注册")
-        exec_one(conn, "insert into users(username,name,email,password,state,student_id) values (:username,:name,:email,:password,-1,:member)", params)
-        user = fetch_one(conn, "select ID from users where username=:username", params)
-        link(conn, flow, user["id"])
-        consume_flow(conn, flow)
-        return vo(-1)
+        error = consume_invite(conn, data.invite_code, request, params["username"])
+        if not error:
+            exec_one(conn, """
+                INSERT INTO users(username,name,email,password,state,student_id,tennis_level,district)
+                VALUES (:username,:name,:email,:password,-1,:member,:level,:district)
+            """, params)
+            user = fetch_one(conn, "select ID from users where username=:username", params)
+            link(conn, flow, user["id"])
+            consume_flow(conn, flow)
+            audit(conn, user["id"], "application_submitted", user["id"], {"via": "wechat"})
+            return issue_member_session(conn, user["id"])
+    raise HTTPException(*error)
 
 
 @router.post("/unlink")
