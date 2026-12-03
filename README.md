@@ -4,6 +4,9 @@
 
 本项目基于 [Sports Club Manager](https://github.com/JosephHu04/sports-club-manager)，保留 [MIT 许可证](LICENSE) 和原版权。
 
+- [常网俱乐部会员端](https://club.tennis.autokraft.cn/)、[管理后台](https://club.tennis.autokraft.cn/admin/)及[隐私说明](https://club.tennis.autokraft.cn/privacy)
+- [版本记录](CHANGELOG.md)和[公网部署验收](docs/DEPLOYMENT.md#公网验收)
+
 ## 启动
 
 复制 `.env.example` 为 `.env`。在仓库根目录创建未跟踪的 `.env.secrets`，设置 `BOOTSTRAP_ADMIN_PASSWORD` 为随机生成的至少 16 位密码，再运行 `docker compose up -d --build --wait`。管理员账号为 `admin`。
