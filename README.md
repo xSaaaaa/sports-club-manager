@@ -4,6 +4,8 @@
 
 本项目基于 [Sports Club Manager](https://github.com/JosephHu04/sports-club-manager)，保留 [MIT 许可证](LICENSE) 和原版权。
 
+发布版本和变更见 [CHANGELOG](CHANGELOG.md)。部署时按已验收的 Git 提交 SHA 选择镜像，并在开放公网入口前完成 [部署验收](docs/DEPLOYMENT.md#公网验收)。
+
 ## 启动
 
 复制 `.env.example` 为 `.env`。在仓库根目录创建未跟踪的 `.env.secrets`，设置 `BOOTSTRAP_ADMIN_PASSWORD` 为随机生成的至少 16 位密码，再运行 `docker compose up -d --build --wait`。管理员账号为 `admin`。
