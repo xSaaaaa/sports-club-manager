@@ -1,4 +1,3 @@
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import pytest
@@ -109,7 +108,7 @@ def test_verify_with_valid_token(integration_client):
         )
         conn.exec_driver_sql(
             "insert into tokens(user_id, token, out_time) values (?, ?, ?)",
-            (user_id, "tok-ok", None),
+            (user_id, "tok-ok", (datetime.now() + timedelta(hours=1)).isoformat()),
         )
 
     r = integration_client.post("/api/user/verify", params={"token": "tok-ok"})

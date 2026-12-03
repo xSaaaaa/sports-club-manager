@@ -16,7 +16,7 @@ from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..settings import settings
 from ..utils import PASSWORD_PATTERN, hash_password, password_matches
-from .common import token_verify_member
+from .common import account_password, issue_session, token_verify_member
 
 router = APIRouter(prefix="/api/wechat", tags=["wechat"])
 BROWSER_COOKIE = "cztc_oauth_browser"
@@ -42,8 +42,11 @@ def digest(value: str) -> str:
 
 
 def provider(channel: str) -> tuple[str, str] | None:
-    origin = urlsplit(settings.public_origin)
-    if origin.scheme != "https" or not origin.hostname or origin.path or origin.query or origin.fragment:
+    try:
+        origin = urlsplit(settings.public_origin)
+    except ValueError:
+        return None
+    if origin.scheme != "https" or not origin.hostname or origin.path or origin.query or origin.fragment or origin.username or origin.password:
         return None
     if channel == "website" and settings.wechat_web_app_id and settings.wechat_web_secret:
         return settings.wechat_web_app_id, settings.wechat_web_secret
@@ -72,7 +75,8 @@ def exchange_code(app_id: str, secret: str, code: str) -> tuple[str, str | None]
         data = json.loads(result.read(16384))
     if data.get("errcode") or not isinstance(data.get("openid"), str) or not data["openid"]:
         raise ValueError("Invalid WeChat exchange response")
-    return data["openid"], data.get("unionid")
+    union_id = data.get("unionid")
+    return data["openid"], union_id if isinstance(union_id, str) and union_id else None
 
 
 def redirect(path: str) -> RedirectResponse:
@@ -192,18 +196,9 @@ def consume_flow(conn, flow):
 
 
 def issue_member_session(conn, uid):
-    from datetime import datetime, timedelta
-    from ..utils import new_token
-
     user = fetch_one(conn, "select state from users where ID=:uid", {"uid": uid})
-    state = int(user["state"]) if user else 0
-    if not 1 <= state <= 3:
-        return vo(state)
-    token = new_token()
-    exec_one(conn, "delete from tokens where user_id=:uid", {"uid": uid})
-    exec_one(conn, "insert into tokens(user_id,token,out_time) values (:uid,:token,:expires)",
-             {"uid": uid, "token": token, "expires": datetime.now() + timedelta(hours=3)})
-    return vo(state, token)
+    state = user["state"] if user else 0
+    return vo(state, issue_session(conn, uid)) if state in (1, 2, 3) else vo(state)
 
 
 @router.post("/complete")
@@ -222,12 +217,21 @@ def complete(request: Request):
 
 @router.post("/bind")
 def bind(request: Request, data: Enrollment):
+    lookup = "select id,password,state from users where username=:name"
+    params = {"name": data.username.strip()}
+    with tx() as conn:
+        snapshot = pending_flow(conn, request)
+        user = fetch_one(conn, lookup, params) if snapshot else None
+    if not snapshot:
+        raise HTTPException(400, "授权已失效，请重新登录")
+    if not user or user["state"] not in (1, 2, 3) or not password_matches(data.password, user["password"] or ""):
+        raise HTTPException(403, "会员账号或密码有误")
+
     with tx(write=True) as conn:
         flow = pending_flow(conn, request)
-        if not flow:
+        if flow != snapshot:
             raise HTTPException(400, "授权已失效，请重新登录")
-        user = fetch_one(conn, "select id,password,state from users where username=:name", {"name": data.username})
-        if not user or not 1 <= int(user["state"]) <= 3 or not password_matches(data.password, user["password"]):
+        if fetch_one(conn, lookup, params) != user:
             raise HTTPException(403, "会员账号或密码有误")
         uid = user["id"]
         if find_identity(conn, flow) not in (None, uid):
@@ -243,12 +247,16 @@ def register(request: Request, data: Enrollment):
 
     if not data.username.strip() or not data.name.strip() or not EMAIL_PATTERN.fullmatch(data.email) or not PASSWORD_PATTERN.fullmatch(data.password):
         raise HTTPException(422, "请填写账号、姓名、有效邮箱及符合要求的密码")
+    with tx() as conn:
+        snapshot = pending_flow(conn, request)
+    if not snapshot:
+        raise HTTPException(400, "授权已失效，请重新登录")
+    params = {"username": data.username.strip(), "name": data.name.strip(), "email": data.email,
+              "password": hash_password(data.password), "member": token_hex(5).upper()}
     with tx(write=True) as conn:
         flow = pending_flow(conn, request)
-        if not flow:
+        if flow != snapshot:
             raise HTTPException(400, "授权已失效，请重新登录")
-        params = {"username": data.username.strip(), "name": data.name.strip(), "email": data.email,
-                  "password": hash_password(data.password), "member": token_hex(5).upper()}
         if find_identity(conn, flow) or fetch_one(conn, "select ID from users where username=:username", params):
             raise HTTPException(409, "账号或微信身份已经注册")
         exec_one(conn, "insert into users(username,name,email,password,state,student_id) values (:username,:name,:email,:password,-1,:member)", params)
@@ -260,12 +268,18 @@ def register(request: Request, data: Enrollment):
 
 @router.post("/unlink")
 def unlink(data: Unlink):
-    with tx(write=True) as conn:
-        status, user = token_verify_member(conn, data.token)
-        if status <= 0:
+    with tx() as conn:
+        _, user = token_verify_member(conn, data.token)
+        if not user:
             raise HTTPException(401, "请重新登录")
-        stored = fetch_one(conn, "select password from users where ID=:uid", {"uid": user["id"]})
-        if not password_matches(data.password, stored["password"]):
-            raise HTTPException(403, "密码有误")
-        exec_one(conn, "delete from oauth_identities where provider='wechat' and user_id=:uid", {"uid": user["id"]})
+        uid = user["id"]
+        stored = account_password(conn, uid)
+    if not password_matches(data.password, stored or ""):
+        raise HTTPException(403, "密码有误")
+
+    with tx(write=True) as conn:
+        _, current = token_verify_member(conn, data.token)
+        if not current or current["id"] != uid or account_password(conn, uid) != stored:
+            raise HTTPException(401, "请重新登录")
+        exec_one(conn, "delete from oauth_identities where provider='wechat' and user_id=:uid", {"uid": uid})
         return vo(1)

@@ -4,8 +4,10 @@ import uuid
 
 from fastapi import APIRouter, Query
 
+from ..bookings import release_booking
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..schedule import booking_open, club_now, effective_state
 from .common import token_verify_member
 
 router = APIRouter(prefix="/api/action", tags=["action"])
@@ -23,6 +25,7 @@ def _action_to_dict(row: dict) -> dict:
         "state",
         "open_time",
         "close_time",
+        "registration_deadline",
         "staff_user_id",
         "format",
         "level",
@@ -50,7 +53,8 @@ def query_actions(token: str = Query("")):
             from actions a left join users u on a.staff_user_id=u.ID
             where a.state = 2 order by a.open_time, a.ID
         """)
-        return vo(1, [_action_to_dict(r) for r in rows])
+        now = club_now()
+        return vo(1, [_action_to_dict(r) for r in rows if booking_open(r, now)])
 
 
 @router.post("/queryRecord")
@@ -64,6 +68,7 @@ def query_records(token: str = Query("")):
         # record_view contains account_id but Java RecordView doesn't; keep compatibility by dropping it if present
         for r in rows:
             r.pop("account_id", None)
+            r["action_state"] = effective_state({**r, "state": r["action_state"]}, club_now())
         return vo(1, rows)
 
 
@@ -100,7 +105,7 @@ def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: b
             return vo(-1, "Identify Incorrect")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action or int(action.get("state") or 0) != 2:
+        if not booking_open(action, club_now()):
             return vo(0, "No action")
 
         in_action = fetch_one(
@@ -144,37 +149,12 @@ def cancel_action(token: str = Query(""), record_id: int = Query(...)):
             return vo(-1, "No Record")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if not action or int(action.get("state") or 0) != 2:
+        now = club_now()
+        if record["state"] != 0 or not booking_open(action, now):
             return vo(0, "Can not Cancel!")
 
         if int(record.get("user_id") or 0) != int(user["id"]):
             return vo(1, "User Not Match")
 
-        wait = fetch_one(conn, """
-            select w.* from waiting w join users u on u.ID=w.user_id
-            where w.action_id=:aid and u.state=2 order by w.rank, w.ID limit 1
-        """, {"aid": record["action_id"]})
-        if wait:
-            new_code = str(uuid.uuid4())
-            exec_one(
-                conn,
-                "update records set sign_code=:code, user_id=:uid, borrow=:borrow where ID=:rid",
-                {"code": new_code, "uid": wait["user_id"], "borrow": int(wait["borrow"]), "rid": record_id},
-            )
-            exec_one(
-                conn,
-                "update waiting set `rank` = `rank`-1 where action_id=:aid and `rank`>=:con_rank",
-                {"aid": record["action_id"], "con_rank": wait["rank"]},
-            )
-            exec_one(conn, "delete from waiting where ID=:id", {"id": wait["id"]})
-
-            if int(record.get("borrow") or 0) == 1 and int(wait.get("borrow") or 0) == 0:
-                exec_one(conn, "update actions set borrow_num = borrow_num - 1 where ID=:id", {"id": record["action_id"]})
-            if int(wait.get("borrow") or 0) == 1 and int(record.get("borrow") or 0) == 0:
-                exec_one(conn, "update actions set borrow_num = borrow_num + 1 where ID=:id", {"id": record["action_id"]})
-        else:
-            exec_one(conn, "delete from records where ID=:rid", {"rid": record_id})
-            if int(record.get("borrow") or 0) == 1:
-                exec_one(conn, "update actions set borrow_num = borrow_num - 1 where ID=:id", {"id": record["action_id"]})
-
+        release_booking(conn, record, action, now, "member-cancelled")
         return vo(2, "Successful")

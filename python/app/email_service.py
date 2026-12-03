@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import smtplib
+import ssl
+from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -28,7 +30,7 @@ def send_reset_email(to_email: str, username: str, code: str) -> bool:
             f"<p style='color:#888;font-size:12px'>This code will expire in 30 minutes. If you did not request this, please ignore this email.</p>"
             f"</body></html>"
         )
-    html = html.replace("[org_name]", settings.org_name).replace("[username]", username).replace("[verify-code]", code)
+    html = html.replace("[org_name]", escape(settings.org_name)).replace("[username]", escape(username)).replace("[verify-code]", escape(code))
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = f"[{settings.org_name}] Password Reset Verification Code"
@@ -36,9 +38,12 @@ def send_reset_email(to_email: str, username: str, code: str) -> bool:
     msg["To"] = to_email
     msg.attach(MIMEText(html, "html", "utf-8"))
 
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
-        if settings.smtp_port == 587:
-            server.starttls()
+    context = ssl.create_default_context()
+    connection = (smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10, context=context)
+                  if settings.smtp_port == 465 else smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10))
+    with connection as server:
+        if settings.smtp_port != 465:
+            server.starttls(context=context)
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(msg["From"], [to_email], msg.as_string())
 

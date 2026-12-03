@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 
-from app.api import user as user_api
+from app.api import common, user as user_api
 
 
 class DummyConn:
@@ -13,8 +13,8 @@ def _fake_tx(**_options):
 
 
 def test_user_login_not_found(client, monkeypatch):
-    monkeypatch.setattr(user_api, "tx", _fake_tx)
-    monkeypatch.setattr(user_api, "fetch_one", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(common, "tx", _fake_tx)
+    monkeypatch.setattr(common, "fetch_one", lambda *_args, **_kwargs: None)
 
     r = client.post("/api/user/login", params={"username": "u1", "password": "p1"})
     assert r.status_code == 200
@@ -22,7 +22,7 @@ def test_user_login_not_found(client, monkeypatch):
 
 
 def test_user_login_success(client, monkeypatch):
-    monkeypatch.setattr(user_api, "tx", _fake_tx)
+    monkeypatch.setattr(common, "tx", _fake_tx)
 
     def fake_fetch_one(_conn, sql, _params=None):
         if "from users" in sql:
@@ -31,10 +31,10 @@ def test_user_login_success(client, monkeypatch):
 
     called = {"exec": 0}
 
-    monkeypatch.setattr(user_api, "fetch_one", fake_fetch_one)
-    monkeypatch.setattr(user_api, "exec_one", lambda *_args, **_kwargs: called.__setitem__("exec", called["exec"] + 1) or 1)
-    monkeypatch.setattr(user_api, "password_matches", lambda _password, _hash: True)
-    monkeypatch.setattr(user_api, "new_token", lambda: "tok-user")
+    monkeypatch.setattr(common, "fetch_one", fake_fetch_one)
+    monkeypatch.setattr(common, "exec_one", lambda *_args, **_kwargs: called.__setitem__("exec", called["exec"] + 1) or 1)
+    monkeypatch.setattr(common, "password_matches", lambda _password, _hash: True)
+    monkeypatch.setattr(common, "new_token", lambda: "tok-user")
 
     r = client.post("/api/user/login", params={"username": "u1", "password": "p1"})
     assert r.status_code == 200

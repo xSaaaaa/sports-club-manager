@@ -11,6 +11,7 @@
       </lay-form-item>
       <lay-form-item label="人数上限"><lay-input-number v-model="form.max_num" :min="1" :max="40" /></lay-form-item>
       <lay-form-item label="开始时间"><input v-model="form.open_time" type="datetime-local" aria-label="开始时间" /></lay-form-item>
+      <lay-form-item label="报名截止"><input v-model="form.registration_deadline" type="datetime-local" aria-label="报名截止" /><p>留空时，开场前 30 分钟截止。</p></lay-form-item>
       <lay-form-item label="结束时间"><input v-model="form.close_time" type="datetime-local" aria-label="结束时间" /></lay-form-item>
       <lay-form-item label="组织者">
         <lay-select v-model="form.staff_user_id" placeholder="选择组织者">
@@ -33,7 +34,7 @@ import { layer } from '@layui/layui-vue';
 
 export default {
   data: () => ({
-    form: { title: '', place: '', format: '双打', max_num: 4, open_time: '', close_time: '',
+    form: { title: '', place: '', format: '双打', max_num: 4, open_time: '', close_time: '', registration_deadline: '',
       staff_user_id: null, level: '', fee: '', description: '', rules: '' },
     formats: ['单打', '双打', '自由练球'], staff: [], search: '', busy: false
   }),
@@ -49,7 +50,7 @@ export default {
     },
     async save() {
       const form = this.form;
-      if (!form.title.trim() || !form.place.trim() || !form.staff_user_id || !form.open_time || form.open_time >= form.close_time) {
+      if (!form.title.trim() || !form.place.trim() || !form.staff_user_id || !form.open_time || form.open_time >= form.close_time || (form.registration_deadline && form.registration_deadline > form.open_time)) {
         layer.msg('请填写球局名称、场地、组织者和有效的起止时间');
         return;
       }

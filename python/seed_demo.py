@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 # Ensure we can import app modules
 sys.path.insert(0, os.path.dirname(__file__))
 
-from app.db import engine, tx, exec_one, fetch_one
+from app.db import tx, exec_one, fetch_one
 from app.settings import settings
 from app.utils import hash_password
 

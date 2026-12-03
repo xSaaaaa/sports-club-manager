@@ -23,6 +23,8 @@ sha256sum -c club.sqlite3.backup.sha256
 
 升级前备份数据库并保留旧版镜像与旧 Compose 文件。在隔离副本检查目标版本启动、会员与球局数据，然后切换 RELEASE_SHA，执行同一启动和健康检查命令。测试恢复或回滚时，选择与恢复版本兼容的备份。恢复会清除旧登录会话、密码重置码及授权交接。
 
+首次上线含唯一索引迁移的版本时，先对升级前快照演练。核对席位数、候补和 `club_history`。该迁移会归档重复及无法关联的业务行，并撤销有冲突的会话。需要回到迁移前版本时，先备份当前数据库，再根据数据保留要求选择兼容的快照。
+
 ```sh
 docker compose stop gateway backend
 docker compose run --rm --no-deps -T backend python -m app.backup restore < club.sqlite3.backup

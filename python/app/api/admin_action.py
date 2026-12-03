@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
+from ..bookings import close_queue, remove_transfer, restrict_no_shows
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
-from ..utils import parse_maybe_datetime
+from ..schedule import club_now, event_times
 from .common import token_verify_admin
 
 router = APIRouter(prefix="/admin/api/action", tags=["admin-action"])
@@ -21,6 +22,7 @@ def _action_to_dict(row: dict) -> dict:
         "state",
         "open_time",
         "close_time",
+        "registration_deadline",
         "staff_user_id",
         "wechat_url",
         "borrow_num",
@@ -41,8 +43,9 @@ def create_action(
     time_range: str = Query(""),
     date: str = Query(""),
     max_num: int = Query(..., ge=1, le=40),
-    open_time: str = Query(""),
-    close_time: str = Query(""),
+    open_time: str = Query("", max_length=40),
+    close_time: str = Query("", max_length=40),
+    registration_deadline: str = Query("", max_length=40),
     staff_user_id: int = Query(0),
     wechat_url: str = Query("", max_length=255),
     format: str = Query("", max_length=16),
@@ -56,9 +59,11 @@ def create_action(
         if ok <= 0:
             return vo(-2, "Login Error")
 
-        start, end = parse_maybe_datetime(open_time), parse_maybe_datetime(close_time)
-        if not title.strip() or not place.strip() or not start or not end or start >= end:
-            raise HTTPException(422, "请填写球局名称、场地及有效的起止时间")
+        times = event_times({"open_time": open_time, "close_time": close_time,
+                             "registration_deadline": registration_deadline})
+        if not title.strip() or not place.strip() or not times:
+            raise HTTPException(422, "请填写球局名称、场地及有效的起止和报名截止时间")
+        deadline, start, end = times
         if format not in ("", "单打", "双打", "自由练球"):
             raise HTTPException(422, "请选择有效的球局类型")
         staff = fetch_one(conn, "select * from users where ID=:id", {"id": staff_user_id})
@@ -69,8 +74,8 @@ def create_action(
 
         exec_one(
             conn,
-            "insert into actions(title, place, time_range, `date`, max_num, state, open_time, close_time, wechat_url, staff_user_id, format, level, fee, description, rules)"
-            " values (:title, :place, :time_range, :date, :max_num, :state, :open_time, :close_time, :wechat_url, :staff_user_id, :format, :level, :fee, :description, :rules)",
+            "insert into actions(title, place, time_range, `date`, max_num, state, open_time, close_time, wechat_url, staff_user_id, format, level, fee, description, rules, registration_deadline)"
+            " values (:title, :place, :time_range, :date, :max_num, :state, :open_time, :close_time, :wechat_url, :staff_user_id, :format, :level, :fee, :description, :rules, :deadline)",
             {
                 "title": title,
                 "place": place,
@@ -86,6 +91,7 @@ def create_action(
                 "fee": fee,
                 "description": description,
                 "rules": rules,
+                "deadline": deadline,
                 "staff_user_id": staff_user_id,
             },
         )
@@ -97,8 +103,8 @@ def query_actions(
     token: str = Query(""),
     name: str = Query(""),
     state: int = Query(0),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1)
 ):
     with tx() as conn:
         ok, _admin = token_verify_admin(conn, token)
@@ -151,8 +157,9 @@ def update_action(
     time_range: str = Query(""),
     date: str = Query(""),
     max_num: int = Query(..., ge=1, le=40),
-    open_time: str = Query(""),
-    close_time: str = Query(""),
+    open_time: str = Query("", max_length=40),
+    close_time: str = Query("", max_length=40),
+    registration_deadline: str = Query("", max_length=40),
     staff_user_id: int = Query(0),
     wechat_url: str = Query("", max_length=255),
     format: str = Query("", max_length=16),
@@ -184,9 +191,11 @@ def update_action(
         if state > 3:
             return vo(1, "Can't change Inf")
 
-        start, end = parse_maybe_datetime(open_time), parse_maybe_datetime(close_time)
-        if not title.strip() or not place.strip() or not start or not end or start >= end:
-            raise HTTPException(422, "请填写球局名称、场地及有效的起止时间")
+        times = event_times({"open_time": open_time, "close_time": close_time,
+                             "registration_deadline": registration_deadline})
+        if not title.strip() or not place.strip() or not times:
+            raise HTTPException(422, "请填写球局名称、场地及有效的起止和报名截止时间")
+        deadline, start, end = times
         if format not in ("", "单打", "双打", "自由练球"):
             raise HTTPException(422, "请选择有效的球局类型")
         staff = fetch_one(conn, "select * from users where ID=:id", {"id": staff_user_id})
@@ -197,7 +206,7 @@ def update_action(
 
         exec_one(
             conn,
-            "update actions set title=:title, place=:place, date=:date, max_num=:max_num, state=:state, open_time=:open_time, close_time=:close_time, staff_user_id=:staff_user_id, wechat_url=:wechat_url, time_range=:time_range, format=:format, level=:level, fee=:fee, description=:description, rules=:rules where ID=:id",
+            "update actions set title=:title, place=:place, date=:date, max_num=:max_num, state=:state, open_time=:open_time, close_time=:close_time, staff_user_id=:staff_user_id, wechat_url=:wechat_url, time_range=:time_range, format=:format, level=:level, fee=:fee, description=:description, rules=:rules, registration_deadline=:deadline where ID=:id",
             {
                 "id": id,
                 "title": title,
@@ -214,6 +223,7 @@ def update_action(
                 "fee": fee,
                 "description": description,
                 "rules": rules,
+                "deadline": deadline,
                 "time_range": time_range,
             },
         )
@@ -231,13 +241,17 @@ def release_action(token: str = Query(""), action_id: int = Query(...)):
         if not action:
             return vo(-1, "No Action")
 
-        if int(action.get("state") or 0) == 2:
+        times = event_times(action)
+        if not times or club_now() >= times[0]:
+            return vo(0, "报名截止时间已过或球局时间无效")
+        if action["state"] == 2:
             return vo(1, "Action Has Opened")
 
         if int(action.get("state") or 0) not in (1, 3):
             return vo(0, "Action State Error")
 
-        exec_one(conn, "delete from transfer where record_id in (select ID from records where action_id=:id)", {"id": action_id})
+        for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid", {"aid": action_id}):
+            remove_transfer(conn, row, "registration-reopened")
         exec_one(conn, "update actions set state = :state where ID = :id", {"state": 2, "id": action_id})
         return vo(2, "Successful!")
 
@@ -256,7 +270,7 @@ def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
         if int(action.get("state") or 0) != 2:
             return vo(0, "Action State Error")
 
-        exec_one(conn, "delete from waiting where action_id = :aid", {"aid": action_id})
+        close_queue(conn, action_id)
         exec_one(conn, "update actions set state = :state where ID = :id", {"state": 3, "id": action_id})
         return vo(1, "Successful!")
 
@@ -272,13 +286,21 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
         if not action:
             return vo(-1, "No Action")
 
-        if int(action.get("state") or 0) != 4:
+        if action["state"] not in (2, 3, 4):
             return vo(0, "Action State Error")
+        times = event_times(action)
+        if not times or club_now() < times[2]:
+            return vo(0, "球局尚未结束")
 
+        close_queue(conn, action_id)
+        for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid", {"aid": action_id}):
+            remove_transfer(conn, row, "event-ended")
         exec_one(conn, "update actions set state = :state where ID = :id", {"state": 5, "id": action_id})
+        if action["state"] != 4:
+            return vo(1, "Successful!")
         exec_one(
             conn,
-            "update users set unsigned_num = unsigned_num + 1 where exists(select * from records where user_id = users.id and action_id = :aid and state = 0)",
+            "update users set unsigned_num = unsigned_num + 1 where users.state in (1,2) and exists(select * from records where user_id = users.id and action_id = :aid and state = 0)",
             {"aid": action_id},
         )
         exec_one(
@@ -286,11 +308,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
             "update users set unsigned_num = (select count(*) from actions where staff_user_id = :uid and state = 5) where ID = :uid",
             {"uid": action.get("staff_user_id")},
         )
-        exec_one(
-            conn,
-            "update users set state = 1 where state = 2 and unsigned_num >= 3 and exists(select * from records where users.ID = user_id and action_id = :aid and state = 0)",
-            {"aid": action_id},
-        )
+        restrict_no_shows(conn, action_id)
         return vo(1, "Successful!")
 
 
@@ -315,7 +333,7 @@ def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str =
         exec_one(conn, "update records set state=:s where id=:rid", {"s": 1, "rid": record_id})
         if action and int(action.get("state") or 0) == 5:
             exec_one(conn, "update users set unsigned_num = unsigned_num - 1 where ID=:id and unsigned_num > 0", {"id": record["user_id"]})
-            exec_one(conn, "update users set state = 2 where ID = :uid and unsigned_num < 3", {"uid": record["user_id"]})
+            exec_one(conn, "update users set state = 2 where ID = :uid and state=1 and unsigned_num < 3", {"uid": record["user_id"]})
 
         return vo(2, "Successful")
 
@@ -336,8 +354,8 @@ def query_records(
     token: str = Query(""),
     name: str = Query(""),
     title: str = Query("", max_length=80),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1)
 ):
     with tx() as conn:
         ok, _admin = token_verify_admin(conn, token)
@@ -367,8 +385,8 @@ def query_work_records(
     token: str = Query(""),
     name: str = Query(""),
     title: str = Query("", max_length=80),
-    page_size: int = Query(10),
-    page_number: int = Query(1),
+    page_size: int = Query(10, ge=1, le=100),
+    page_number: int = Query(1, ge=1)
 ):
     with tx() as conn:
         ok, _admin = token_verify_admin(conn, token)

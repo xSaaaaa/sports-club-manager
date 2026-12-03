@@ -242,6 +242,8 @@ export default {
               showFailToast('Database abnormality');
             }
             if(response.data.status === 3){
+              Cookies.remove('token');
+              this.$router.replace('/login');
               showSuccessToast('Modification Successful');
               this.setPasswordShow = false;
             }

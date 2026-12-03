@@ -60,6 +60,9 @@
       <lay-form-item label="开始时间">
         <lay-date-picker :disabled="actionInf.state > 3" type="datetime" v-model="actionInf.open_time" placeholder="选择开始时间" readonly allowClear></lay-date-picker>
       </lay-form-item>
+      <lay-form-item label="报名截止">
+        <lay-date-picker :disabled="actionInf.state > 3" type="datetime" v-model="actionInf.registration_deadline" placeholder="默认开场前 30 分钟" readonly allowClear></lay-date-picker>
+      </lay-form-item>
       <lay-form-item label="结束时间">
         <lay-date-picker :disabled="actionInf.state > 3" type="datetime" v-model="actionInf.close_time" placeholder="选择结束时间" readonly allowClear></lay-date-picker>
       </lay-form-item>
@@ -404,7 +407,7 @@ export default {
       this.disabled = true;
       this.$http.post(`/action/update?token=${Cookies.get('admin_token')}&id=${this.actionInf.id}&title=${encodeURIComponent(this.actionInf.title)}&place=${encodeURIComponent(this.actionInf.place)}
 &time_range=${encodeURIComponent(this.actionInf.time_range)}&date=${encodeURIComponent(this.actionInf.date)}&max_num=${encodeURIComponent(this.actionInf.max_num)}&close_time=${encodeURIComponent(this.actionInf.submit_close_time)}
-&format=${encodeURIComponent(this.actionInf.format || '')}&level=${encodeURIComponent(this.actionInf.level || '')}&fee=${encodeURIComponent(this.actionInf.fee || '')}&description=${encodeURIComponent(this.actionInf.description || '')}&rules=${encodeURIComponent(this.actionInf.rules || '')}&wechat_url=${encodeURIComponent(this.actionInf.wechat_url)}&staff_user_id=${encodeURIComponent(this.actionInf.staff_user_id)}&open_time=${encodeURIComponent(this.actionInf.submit_open_time)}`)
+&registration_deadline=${encodeURIComponent(this.actionInf.registration_deadline || "")}&format=${encodeURIComponent(this.actionInf.format || '')}&level=${encodeURIComponent(this.actionInf.level || '')}&fee=${encodeURIComponent(this.actionInf.fee || '')}&description=${encodeURIComponent(this.actionInf.description || '')}&rules=${encodeURIComponent(this.actionInf.rules || '')}&wechat_url=${encodeURIComponent(this.actionInf.wechat_url)}&staff_user_id=${encodeURIComponent(this.actionInf.staff_user_id)}&open_time=${encodeURIComponent(this.actionInf.submit_open_time)}`)
           .then(res => {
             this.disabled = false;
             if(res.status === 200){

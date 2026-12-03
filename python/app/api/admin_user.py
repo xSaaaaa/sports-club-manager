@@ -4,17 +4,16 @@ from fastapi import APIRouter, Query
 
 from ..db import exec_one, fetch_one, tx
 from ..response import vo
-from ..utils import hash_password, password_matches, PASSWORD_PATTERN
-from .common import login_common, token_verify_admin
+from ..utils import PASSWORD_PATTERN
+from .common import login_common, token_verify_admin, update_contact, update_password
 
 router = APIRouter(prefix="/admin/api/user", tags=["admin-user"])
 
 
 @router.post("/login")
 def admin_login(username: str = Query(""), password: str = Query("")):
-    with tx(write=True) as conn:
-        status, token_value = login_common(conn, username, password, admin=True)
-        return vo(status, token_value if status == 0 else None)
+    status, session = login_common(username, password, admin=True)
+    return vo(status, session)
 
 
 @router.post("/verify")
@@ -29,20 +28,7 @@ def change_password(token: str = Query(""), origin_pass: str = Query(""), new_pa
     if len(new_pass) > 128 or not PASSWORD_PATTERN.fullmatch(new_pass):
         return vo(-2, "Password Invalid!")
 
-    with tx(write=True) as conn:
-        status, user_view = token_verify_admin(conn, token)
-        if status <= 0 or not user_view:
-            return vo(status, "Token or Account Error.")
-
-        new_md5 = hash_password(new_pass)
-        correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
-            return vo(1, "Origen Password Error.")
-
-        rc = exec_one(conn, "update users set password=:pwd where ID=:uid", {"pwd": new_md5, "uid": user_view["id"]})
-        if rc > 0:
-            return vo(3, "Successful!")
-        return vo(2, "Database Error!")
+    return vo(update_password(token, origin_pass, new_pass, admin=True))
 
 
 @router.post("/contact")
@@ -53,23 +39,7 @@ def contact(
     phone: str = Query(""),
     wechat_id: str = Query(""),
 ):
-    with tx() as conn:
-        status, user_view = token_verify_admin(conn, token)
-        if status <= 0 or not user_view:
-            return vo(status, "Token or Account Error.")
-
-        correct = fetch_one(conn, "select password from users where ID=:uid", {"uid": user_view["id"]})
-        if not correct or not password_matches(origin_pass, correct.get("password") or ""):
-            return vo(1, "Origen Password Error.")
-
-        rc = exec_one(
-            conn,
-            "update users set phone=:phone, email=:email, wechat_id=:wechat_id where ID=:uid",
-            {"phone": phone, "email": email, "wechat_id": wechat_id, "uid": user_view["id"]},
-        )
-        if rc > 0:
-            return vo(3, "Successful!")
-        return vo(2, "Database Error!")
+    return vo(update_contact(token, origin_pass, email, phone, wechat_id, admin=True))
 
 
 @router.post("/logout")

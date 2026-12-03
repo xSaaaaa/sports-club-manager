@@ -4,8 +4,11 @@ import uuid
 
 from fastapi import APIRouter, Query
 
+from ..bookings import remove_transfer, remove_wait
+from ..history import archive_row
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..schedule import club_now, transfer_open
 from .common import token_verify_member
 
 router = APIRouter(prefix="/api/transfer", tags=["transfer"])
@@ -29,7 +32,8 @@ def query_transfer(token: str = Query("")):
                 t["receive_user"] = ""
             transfers.extend(public_list)
 
-        return vo(1, transfers)
+        now = club_now()
+        return vo(1, [t for t in transfers if transfer_open({**t, "state": t["action_state"]}, now)])
 
 
 @router.post("/transferRecord")
@@ -39,12 +43,14 @@ def transfer_record(token: str = Query(""), record_id: int = Query(...), receive
         if status <= 0 or not user:
             return vo(-2, "Login Incorrect")
 
+        if user["state"] not in (1, 2):
+            return vo(0, "Can not Translate!")
         record = fetch_one(conn, "select * from records where ID=:id", {"id": record_id})
-        if not record:
+        if not record or record["state"] != 0:
             return vo(-1, "No Record")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if not action or int(action.get("state") or 0) != 3:
+        if not transfer_open(action, club_now()):
             return vo(0, "Can not Translate!")
 
         if int(record.get("user_id") or 0) != int(user["id"]):
@@ -94,11 +100,13 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
             return vo(0, "Not Match")
 
         record = fetch_one(conn, "select * from records where ID=:id", {"id": transfer["record_id"]})
-        if not record:
+        if not record or record["state"] != 0:
             return vo(-1, "No Record")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if not action or int(action.get("state") or 0) != 3 or record["user_id"] != transfer["send_user_id"]:
+        if not transfer_open(action, club_now()) or record["user_id"] != transfer["send_user_id"]:
+            return vo(0, "Not Match")
+        if not fetch_one(conn, "select 1 from users where ID=:uid and state in (1,2)", {"uid": record["user_id"]}):
             return vo(0, "Not Match")
         in_action = fetch_one(
             conn,
@@ -108,12 +116,17 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
         if in_action:
             return vo(1, "Repeated!")
 
+        archive_row(conn, "records", record, "transferred")
         exec_one(
             conn,
             "update records set sign_code=:code, user_id=:uid, borrow=:borrow where ID=:rid",
             {"code": str(uuid.uuid4()), "uid": user["id"], "borrow": int(record.get("borrow") or 0), "rid": record["id"]},
         )
-        exec_one(conn, "delete from transfer where ID=:id", {"id": transfer_id})
+        waiting = fetch_one(conn, "select * from waiting where user_id=:uid and action_id=:aid",
+                            {"uid": user["id"], "aid": action["id"]})
+        if waiting:
+            remove_wait(conn, waiting, "transfer-accepted")
+        remove_transfer(conn, transfer, "accepted")
         return vo(2, "Successful!")
 
 
@@ -134,5 +147,5 @@ def refuse_transfer(token: str = Query(""), transfer_id: int = Query(...)):
         if int(transfer.get("receive_user_id") or 0) != int(user["id"]):
             return vo(0, "Not Match")
 
-        exec_one(conn, "delete from transfer where ID=:id", {"id": transfer_id})
+        remove_transfer(conn, transfer, "refused")
         return vo(1, "Successful!")

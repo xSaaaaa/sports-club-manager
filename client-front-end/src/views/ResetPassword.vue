@@ -26,7 +26,7 @@ export default {
       try {
         const body = new URLSearchParams({ username: this.username, email: this.email });
         const { data } = await this.$http.post('/find/sendResetEmail', body, { timeout: 15000 });
-        this.message = data.status === 1 ? '如账号与邮箱匹配，邮件将发往登记地址。' : '邮件发送暂不可用，请联系俱乐部。';
+        this.message = data.status === 1 ? '如账号和邮箱匹配且邮件服务可用，请查收验证码。' : '邮件发送暂不可用，请联系俱乐部。';
       } catch { this.message = '暂时无法发送，请稍后重试。'; }
       finally { this.sending = false; }
     },

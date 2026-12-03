@@ -215,6 +215,8 @@ export default {
                 layer.msg('Database abnormality', {icon: 2, time: 1500});
               }
               if(response.data.status === 3){
+              Cookies.remove('admin_token');
+              this.$router.replace('/login');
                 layer.msg('Modification Successful', {icon: 1, time: 1500});
                 this.changePasswordShow = false;
               }

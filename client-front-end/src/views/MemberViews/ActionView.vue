@@ -14,6 +14,7 @@
         </header>
         <dl>
           <dt>场地</dt><dd>{{ match.place }}</dd>
+          <dt v-if="match.registration_deadline">报名截止</dt><dd v-if="match.registration_deadline">{{ match.registration_deadline.replace("T", " ").slice(0, 16) }}</dd>
           <dt>报名</dt><dd>{{ match.attending }} / {{ match.max_num }} 人 · 候补 {{ match.waiting }} 人</dd>
           <dt v-if="match.organizer">组织者</dt><dd v-if="match.organizer">{{ match.organizer }}</dd>
           <dt v-if="match.level">参考水平</dt><dd v-if="match.level">{{ match.level }}</dd>

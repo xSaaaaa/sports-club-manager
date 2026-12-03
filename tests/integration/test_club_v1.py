@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import db
-from app.api import wechat
+from app.api import action, admin_action, common, find, staff as staff_api, transfer, waiting, wechat
+from app import bookings
 from app.main import app
 from app.settings import settings
 from app.utils import encrypt_md5, hash_password
@@ -26,8 +27,8 @@ def club(tmp_path, monkeypatch):
         pwd = hash_password(PASSWORD)
         for name, state in (("test-admin", 4), ("test-staff", 3), ("test-outsider", 3),
                             ("test-a", 2), ("test-b", 2), ("test-c", 2), ("test-d", 2)):
-            conn.exec_driver_sql("insert into users(username,name,password,state) values (?,?,?,?)",
-                                 (name, name, pwd, state))
+            conn.exec_driver_sql("insert into users(username,name,password,state,email) values (?,?,?,?,?)",
+                                 (name, name, pwd, state, name + "@example.test"))
     with TestClient(app, base_url="https://club.test") as client:
         yield client, engine
     engine.dispose()
@@ -44,13 +45,21 @@ def login(client, username, admin=False):
     return post(client, url, username=username, password=PASSWORD)["data"]
 
 
-def test_booking_waitlist_transfer_and_checkin(club):
+@pytest.fixture
+def clock(monkeypatch):
+    current = [datetime(2030, 1, 8, 12)]
+    for mod in (action, admin_action, bookings, staff_api, transfer, waiting):
+        monkeypatch.setattr(mod, "club_now", lambda: current[0])
+    return current
+
+
+def test_booking_waitlist_transfer_and_checkin(club, clock):
     client, engine = club
     admin = login(client, "test-admin", admin=True)
     staff = login(client, "test-staff")
     outsider = login(client, "test-outsider")
     members = [login(client, "test-" + name) for name in "abcd"]
-    start = datetime.now() - timedelta(minutes=10)
+    start = clock[0] + timedelta(hours=2)
     end = start + timedelta(hours=1)
     form = dict(title="TEST 常州双打", place="TEST 一号球场", date=start.date(), time_range="15:00–16:00",
                 max_num=1, open_time=start.isoformat(), close_time=end.isoformat(),
@@ -92,6 +101,7 @@ def test_booking_waitlist_transfer_and_checkin(club):
     assert post(client, "/api/transfer/acceptTransfer", token=members[3], transfer_id=1)["status"] == -1
     code = post(client, "/api/action/queryRecord", token=members[3])["data"][0]["sign_code"]
     assert code != promoted["sign_code"]
+    clock[0] = start
     assert post(client, "/api/staff/startSign", token=staff, action_id=1)["status"] == 4
     assert post(client, "/api/staff/queryActionMember", token=outsider, action_id=1)["status"] == -1
     assert post(client, "/api/staff/querySign", token=outsider, sign_code=code) == {"status": 2, "data": None}
@@ -173,3 +183,207 @@ def test_mock_wechat_expiry_and_first_registration(club, mock_wechat):
     assert login(client, "test-new") is None
     with engine.connect() as conn:
         assert conn.exec_driver_sql("select state from users where username='test-new'").scalar_one() == -1
+
+
+def published_fixture(client, clock, admin):
+    starts = clock[0] + timedelta(hours=2)
+    deadline = starts - timedelta(hours=1)
+    assert post(client, "/admin/api/action/create", token=admin, title="TEST deadline", place="TEST",
+                max_num=1, staff_user_id=2, open_time=starts.isoformat(),
+                close_time=(starts + timedelta(hours=1)).isoformat(),
+                registration_deadline=deadline.isoformat())["status"] == 1
+    assert post(client, "/admin/api/action/releaseAction", token=admin, action_id=1)["status"] == 2
+    return deadline, starts
+
+
+def test_server_enforces_deadline_transfer_window_and_end(club, clock):
+    client, _ = club
+    admin = login(client, "test-admin", admin=True)
+    organizer = login(client, "test-staff")
+    a, b = (login(client, "test-"+i) for i in "ab")
+    deadline, starts = published_fixture(client, clock, admin)
+    assert post(client, "/api/action/attendAction", token=a, action_id=1)["status"] == 3
+    assert post(client, "/api/waiting/waitCreate", token=b, action_id=1)["status"] == 3
+    record = post(client, "/api/action/queryRecord", token=a)["data"][0]
+    assert post(client, "/api/transfer/transferRecord", token=a, record_id=record["id"], receive_user="test-b")["status"] == 0
+
+    clock[0] = deadline
+    assert post(client, "/api/action/queryAction", token=b)["data"] == []
+    assert post(client, "/api/waiting/queryWaiting", token=b)["data"] == []
+    assert post(client, "/api/action/queryRecord", token=a)["data"][0]["action_state"] == 3
+    assert post(client, "/api/action/attendAction", token=b, action_id=1)["status"] == 0
+    assert post(client, "/api/action/cancelAction", token=a, record_id=record["id"])["status"] == 0
+    assert post(client, "/api/waiting/waitCreate", token=b, action_id=1)["status"] == 0
+    assert post(client, "/api/staff/startSign", token=organizer, action_id=1)["status"] == 3
+    assert post(client, "/api/transfer/transferRecord", token=a, record_id=record["id"], receive_user="test-b")["status"] == 4
+
+    clock[0] = starts
+    assert post(client, "/api/transfer/acceptTransfer", token=b, transfer_id=1)["status"] == 0
+    assert post(client, "/api/staff/startSign", token=organizer, action_id=1)["status"] == 4
+    clock[0] += timedelta(hours=1)
+    assert post(client, "/api/staff/finishSign", token=organizer, sign_code=record["sign_code"])["status"] == 4
+
+
+def member_state(client, admin, uid, username, state):
+    return client.post("/admin/api/member/updateUserInf", data={
+        "token": admin, "id": uid, "username": username, "name": username,
+        "email": username + "@example.test", "state": state,
+    })
+
+
+def test_suspension_promotes_eligible_member_and_archives_booking(club, clock):
+    client, engine = club
+    admin = login(client, "test-admin", admin=True)
+    a, b, c = (login(client, "test-"+i) for i in "abc")
+    published_fixture(client, clock, admin)
+    assert member_state(client, admin, 4, "test-a", 99).status_code == 422
+    assert post(client, "/api/action/attendAction", token=a, action_id=1)["status"] == 3
+    for token in (b, c):
+        assert post(client, "/api/waiting/waitCreate", token=token, action_id=1)["status"] == 3
+
+    assert member_state(client, admin, 5, "test-b", 1).json()["status"] == 3
+    assert post(client, "/api/waiting/queryWaiting", token=c)["data"][0]["wait_rank"] == 1
+    assert member_state(client, admin, 4, "test-a", 0).json()["status"] == 3
+    assert post(client, "/api/user/verify", token=a)["status"] <= 0
+    assert post(client, "/admin/api/member/passUser", token=admin, user_id=4)["status"] == 0
+    assert len(post(client, "/api/action/queryRecord", token=c)["data"]) == 1
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select count(*) from records").scalar_one() == 1
+        assert conn.exec_driver_sql("select count(*) from waiting").scalar_one() == 0
+        assert conn.exec_driver_sql("select count(*) from club_history where kind='records'").scalar_one() == 1
+
+
+def test_reset_has_neutral_response_outside_write_lock_and_single_use(club, monkeypatch):
+    client, engine = club
+    password = "ChangedOnly8$xx"
+    token = login(client, "test-a")
+    messages = []
+
+    def mocked_send(address, _name, code):
+        # Acquire another writer while SMTP is in progress.
+        with db.tx(write=True) as conn:
+            conn.exec_driver_sql("update users set phone='fixture' where username='test-c'")
+        messages.append((address, code))
+        return True
+
+    monkeypatch.setattr(find, "send_reset_email", mocked_send)
+    route = "/api/find/sendResetEmail"
+    unknown = post(client, route, username="missing", email="test-a@example.test")
+    assert post(client, route, username="test-a", email="wrong@example.test") == unknown == {"status": 1, "data": None}
+    assert post(client, route, username="test-a", email="TEST-A@example.test") == unknown
+    assert post(client, route, username="test-a", email="test-a@example.test") == unknown
+    assert len(messages) == 1 and messages[0][0] == "test-a@example.test"
+    code = messages[0][1]
+    with engine.begin() as conn:
+        assert conn.exec_driver_sql("select code from verifycode").scalar_one() != code
+        conn.exec_driver_sql("insert into equipment(user_id,equip_id) values (4,'dummy')")
+    endpoint = "/api/find/resetPassword"
+    assert post(client, endpoint, code=code, password=password)["status"] == 0
+    assert post(client, endpoint, code=code, password=password)["status"] == -2
+    assert post(client, "/api/user/verify", token=token)["status"] <= 0
+    assert post(client, "/api/user/login", username="test-a", password=password)["status"] == 2
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select count(*) from equipment").scalar_one() == 0
+
+
+@pytest.mark.parametrize("admin,username", [(False, "test-a"), (True, "test-admin")])
+def test_password_change_revokes_session_without_holding_writer(club, monkeypatch, admin, username):
+    client, _ = club
+    token = login(client, username, admin=admin)
+    real_hash = common.hash_password
+
+    def checked_hash(value):
+        with db.tx(write=True) as conn:
+            conn.exec_driver_sql("update users set phone='fixture' where username='test-c'")
+        return real_hash(value)
+
+    monkeypatch.setattr(common, "hash_password", checked_hash)
+    prefix = "/admin/api" if admin else "/api"
+    password = "ChangedOnly8$xx"
+    assert post(client, prefix + "/user/password", token=token, origin_pass=PASSWORD, new_pass=password)["status"] == 3
+    assert post(client, prefix + "/user/verify", token=token)["status"] <= 0
+    assert post(client, prefix + "/user/login", username=username, password=PASSWORD)["status"] == -2
+    assert post(client, prefix + "/user/login", username=username, password=password)["data"]
+
+
+def test_reset_expiry_failed_delivery_and_concurrent_consumption(club, monkeypatch):
+    client, engine = club
+    messages = []
+
+    def smtp(_address, _name, code):
+        messages.append(code)
+        return len(messages) > 1
+
+    monkeypatch.setattr(find, "send_reset_email", smtp)
+    request = {"username": "test-a", "email": "test-a@example.test"}
+    assert post(client, "/api/find/sendResetEmail", **request)["status"] == 1
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select count(*) from verifycode").scalar_one() == 0
+    post(client, "/api/find/sendResetEmail", **request)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("update verifycode set out_time='2000-01-01 00:00:00'")
+    assert post(client, "/api/find/resetPassword", code=messages[-1], password="ChangedOnly8$xx")["status"] == -2
+    post(client, "/api/find/sendResetEmail", **request)
+    code = messages[-1]
+    barrier = Barrier(2)
+    real_hash = find.hash_password
+
+    def synchronized_hash(password):
+        barrier.wait(timeout=5)
+        return real_hash(password)
+
+    monkeypatch.setattr(find, "hash_password", synchronized_hash)
+    def reset(i):
+        with TestClient(app, base_url="https://club.test") as worker:
+            return post(worker, "/api/find/resetPassword", code=code, password=f"ChangedOnly8${i}x")["status"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(reset, range(2))) == [-2, 0]
+
+
+def test_administrator_reset_revokes_member_session_and_reset_code(club, monkeypatch):
+    client, _ = club
+    admin = login(client, "test-admin", admin=True)
+    token = login(client, "test-a")
+    codes = []
+    monkeypatch.setattr(find, "send_reset_email", lambda _a, _n, code: codes.append(code) or True)
+    post(client, "/api/find/sendResetEmail", username="test-a", email="test-a@example.test")
+    new = "AfterReset8$xx"
+    assert post(client, "/admin/api/member/updateUserPassword", token=admin, user_id=4, password=new)["status"] == 1
+    assert post(client, "/api/user/verify", token=token)["status"] <= 0
+    assert post(client, "/api/find/resetPassword", code=codes[0], password=PASSWORD)["status"] == -2
+    assert post(client, "/api/user/login", username="test-a", password=new)["status"] == 2
+
+
+def test_appointment_to_staff_does_not_rewrite_finished_attendance(club, clock):
+    client, engine = club
+    admin = login(client, "test-admin", admin=True)
+    member = login(client, "test-a")
+    published_fixture(client, clock, admin)
+    assert post(client, "/api/action/attendAction", token=member, action_id=1)["status"] == 3
+    with engine.begin() as conn:
+        conn.exec_driver_sql("update actions set state=5")
+        conn.exec_driver_sql("update records set state=1")
+    assert member_state(client, admin, 4, "test-a", 3).json()["status"] == 3
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select user_id,state from records").one() == (4, 1)
+
+
+def test_transfer_from_elapsed_registration_removes_recipient_waiting(club, clock):
+    client, engine = club
+    admin = login(client, "test-admin", admin=True)
+    a, b = (login(client, "test-"+i) for i in "ab")
+    deadline, starts = published_fixture(client, clock, admin)
+    assert post(client, "/api/action/attendAction", token=a, action_id=1)["status"] == 3
+    assert post(client, "/api/waiting/waitCreate", token=b, action_id=1)["status"] == 3
+    record = post(client, "/api/action/queryRecord", token=a)["data"][0]
+    clock[0] = deadline
+    assert post(client, "/api/transfer/transferRecord", token=a, record_id=record["id"], receive_user="test-b")["status"] == 4
+    assert post(client, "/api/transfer/acceptTransfer", token=b, transfer_id=1)["status"] == 2
+    assert post(client, "/admin/api/action/stopAction", token=admin, action_id=1)["status"] == 0
+    clock[0] = starts + timedelta(hours=1)
+    assert post(client, "/admin/api/action/stopAction", token=admin, action_id=1)["status"] == 1
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select count(*) from waiting").scalar_one() == 0
+        assert conn.exec_driver_sql("select state from actions").scalar_one() == 5
+        assert conn.exec_driver_sql("select unsigned_num from users where username='test-b'").scalar_one() == 0
