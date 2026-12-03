@@ -1,9 +1,9 @@
 # 常网俱乐部版本记录
 
-## V1.0.0（待发布验收）
+## V1.0.0 · 2026-12-03
 
 - [PR #1](https://github.com/xSaaaaa/sports-club-manager/pull/1) 已合并。业务版本提交为 `742b722da0d8f5104a0197df9be839c0a5f5a718`。
-- 合并提交通过 [GitHub Actions](https://github.com/xSaaaaa/sports-club-manager/actions/runs/47056731963)，并已部署在 ECS 的回环入口。公网开放需完成 [部署验收](docs/DEPLOYMENT.md#公网验收) 后再创建版本标签及 Release。
+- 合并提交通过 [GitHub Actions](https://github.com/xSaaaaa/sports-club-manager/actions/runs/47056731963)，并已部署至 [常网俱乐部正式入口](https://club.tennis.autokraft.cn/)。微信登录和邮件找回待配置真实凭据后启用。
 - 增加常州网球会员端、球局管理与微信 OAuth 配置。
 - 串行化席位变更，校验组织者签到权限，升级密码哈希与凭据传输。
 - 恢复报名时按候补顺位补位。缺席统计以实际开启签到的球局为准。

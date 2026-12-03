@@ -4,7 +4,8 @@
 
 本项目基于 [Sports Club Manager](https://github.com/JosephHu04/sports-club-manager)，保留 [MIT 许可证](LICENSE) 和原版权。
 
-发布版本和变更见 [CHANGELOG](CHANGELOG.md)。部署时按已验收的 Git 提交 SHA 选择镜像，并在开放公网入口前完成 [部署验收](docs/DEPLOYMENT.md#公网验收)。
+- [常网俱乐部会员端](https://club.tennis.autokraft.cn/)、[管理后台](https://club.tennis.autokraft.cn/admin/)及[隐私说明](https://club.tennis.autokraft.cn/privacy)
+- [版本记录](CHANGELOG.md)和[公网部署验收](docs/DEPLOYMENT.md#公网验收)
 
 ## 启动
 
