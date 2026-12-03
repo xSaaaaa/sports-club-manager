@@ -1,6 +1,17 @@
-"""Idempotent SQLite integrity repair for data written before the unique indexes."""
+"""SQLite upgrades for existing club data."""
 from .history import archive_row
 from .utils import new_token
+
+
+def add_checkin_opened(conn) -> None:
+    conn.exec_driver_sql("alter table actions add column checkin_opened integer not null default 0")
+    # An already-ended event only has positive evidence if a scan recorded its time.
+    conn.exec_driver_sql("""
+        update actions set checkin_opened=1 where state=4 or (state=5 and exists(
+            select 1 from records where action_id=actions.ID and state=1
+            and sign_time is not null and sign_time<>''
+        ))
+    """)
 
 
 def add_booking_constraints(conn) -> None:

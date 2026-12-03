@@ -24,20 +24,45 @@ def close_queue(conn, action_id: int) -> None:
     exec_one(conn, "delete from waiting where action_id=:aid", params)
 
 
+def next_waiter(conn, action_id: int) -> dict | None:
+    return fetch_one(conn, """
+        select w.* from waiting w join users u on u.ID=w.user_id
+        where w.action_id=:aid and u.state=2
+        and not exists(select 1 from records r where r.user_id=w.user_id and r.action_id=w.action_id)
+        order by w.`rank`, w.ID limit 1
+    """, {"aid": action_id})
+
+
+def fill_waiting_seats(conn, action: dict) -> int:
+    params = {"aid": action["id"]}
+    count = fetch_one(conn, "select count(*) as c from records where action_id=:aid", params)["c"]
+    for _ in range(max(0, (action["max_num"] or 0) - count)):
+        wait = next_waiter(conn, action["id"])
+        if not wait:
+            break
+        exec_one(conn, "insert into records(action_id, user_id, sign_code, borrow, state) values (:aid, :uid, :code, :borrow, 0)",
+                 {**params, "uid": wait["user_id"], "code": new_token(), "borrow": wait["borrow"]})
+        remove_wait(conn, wait, "promoted")
+        if wait["borrow"]:
+            exec_one(conn, "update actions set borrow_num=borrow_num+1 where ID=:aid", params)
+        count += 1
+    return count
+
+
+def reopen_registration(conn, action: dict) -> None:
+    for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid",
+                         {"aid": action["id"]}):
+        remove_transfer(conn, row, "registration-reopened")
+    fill_waiting_seats(conn, action)
+
+
 def release_booking(conn, record: dict, action: dict, now, reason: str) -> None:
     archive_row(conn, "records", record, reason)
     params = {"rid": record["id"], "aid": record["action_id"]}
     for row in fetch_all(conn, "select * from transfer where record_id=:rid", params):
         remove_transfer(conn, row, reason)
 
-    wait = None
-    if booking_open(action, now):
-        wait = fetch_one(conn, """
-            select w.* from waiting w join users u on u.ID=w.user_id
-            where w.action_id=:aid and u.state=2
-            and not exists(select 1 from records r where r.user_id=w.user_id and r.action_id=w.action_id)
-            order by w.rank, w.ID limit 1
-        """, params)
+    wait = next_waiter(conn, action["id"]) if booking_open(action, now) else None
     if wait:
         exec_one(conn, "update records set sign_code=:code, user_id=:uid, borrow=:borrow, state=0, sign_time=null where ID=:rid",
                  {**params, "code": new_token(), "uid": wait["user_id"], "borrow": wait["borrow"]})

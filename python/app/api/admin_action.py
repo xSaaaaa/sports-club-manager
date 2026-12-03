@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ..bookings import close_queue, remove_transfer, restrict_no_shows
+from ..attendance import finish_attendance
+from ..bookings import close_queue, remove_transfer, reopen_registration
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
-from ..schedule import club_now, event_times
+from ..schedule import booking_open, club_now, event_times
 from .common import token_verify_admin
 
 router = APIRouter(prefix="/admin/api/action", tags=["admin-action"])
@@ -227,6 +228,10 @@ def update_action(
                 "time_range": time_range,
             },
         )
+        now = club_now()
+        updated = {**action1, "open_time": start, "close_time": end, "registration_deadline": deadline}
+        if booking_open(updated, now) and not booking_open(action1, now):
+            reopen_registration(conn, updated)
         return vo(4, "Successful!")
 
 
@@ -250,9 +255,8 @@ def release_action(token: str = Query(""), action_id: int = Query(...)):
         if int(action.get("state") or 0) not in (1, 3):
             return vo(0, "Action State Error")
 
-        for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid", {"aid": action_id}):
-            remove_transfer(conn, row, "registration-reopened")
         exec_one(conn, "update actions set state = :state where ID = :id", {"state": 2, "id": action_id})
+        reopen_registration(conn, action)
         return vo(2, "Successful!")
 
 
@@ -295,20 +299,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
         close_queue(conn, action_id)
         for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid", {"aid": action_id}):
             remove_transfer(conn, row, "event-ended")
-        exec_one(conn, "update actions set state = :state where ID = :id", {"state": 5, "id": action_id})
-        if action["state"] != 4:
-            return vo(1, "Successful!")
-        exec_one(
-            conn,
-            "update users set unsigned_num = unsigned_num + 1 where users.state in (1,2) and exists(select * from records where user_id = users.id and action_id = :aid and state = 0)",
-            {"aid": action_id},
-        )
-        exec_one(
-            conn,
-            "update users set unsigned_num = (select count(*) from actions where staff_user_id = :uid and state = 5) where ID = :uid",
-            {"uid": action.get("staff_user_id")},
-        )
-        restrict_no_shows(conn, action_id)
+        finish_attendance(conn, action)
         return vo(1, "Successful!")
 
 
@@ -331,9 +322,11 @@ def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str =
             return vo(1, "Action State Error")
 
         exec_one(conn, "update records set state=:s where id=:rid", {"s": 1, "rid": record_id})
-        if action and int(action.get("state") or 0) == 5:
-            exec_one(conn, "update users set unsigned_num = unsigned_num - 1 where ID=:id and unsigned_num > 0", {"id": record["user_id"]})
-            exec_one(conn, "update users set state = 2 where ID = :uid and state=1 and unsigned_num < 3", {"uid": record["user_id"]})
+        if action and action["state"] == 5 and action["checkin_opened"] and record["state"] == 0:
+            params = {"uid": record["user_id"]}
+            reduced = exec_one(conn, "update users set unsigned_num=unsigned_num-1 where ID=:uid and state in (0,1,2) and unsigned_num>0", params)
+            if reduced:
+                exec_one(conn, "update users set state=2 where ID=:uid and state=1 and unsigned_num<3", params)
 
         return vo(2, "Successful")
 

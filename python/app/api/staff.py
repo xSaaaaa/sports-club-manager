@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from ..bookings import close_queue, remove_transfer, restrict_no_shows
+from ..attendance import finish_attendance
+from ..bookings import close_queue, remove_transfer
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import club_now, during_event, effective_state, event_times
@@ -66,7 +67,7 @@ def start_sign(token: str = Query(""), action_id: int = Query(...)):
         close_queue(conn, action_id)
         for row in fetch_all(conn, "select t.* from transfer t join records r on r.ID=t.record_id where r.action_id=:aid", {"aid": action_id}):
             remove_transfer(conn, row, "event-started")
-        exec_one(conn, "update actions set state = :state where ID = :aid", {"state": 4, "aid": action_id})
+        exec_one(conn, "update actions set state=4, checkin_opened=1 where ID=:aid", {"aid": action_id})
         return vo(4, "Successful!")
 
 
@@ -91,18 +92,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
         if not times or club_now() < times[2]:
             return vo(3, "Time Exceed")
 
-        exec_one(
-            conn,
-            "update users set unsigned_num = unsigned_num + 1 where users.state in (1,2) and exists(select * from records where user_id = users.id and action_id = :aid and state = 0)",
-            {"aid": action_id},
-        )
-        exec_one(conn, "update actions set state = :state where ID = :aid", {"state": 5, "aid": action_id})
-        exec_one(
-            conn,
-            "update users set unsigned_num = (select count(*) from actions where staff_user_id = :uid and state = 5) where ID = :uid",
-            {"uid": user["id"]},
-        )
-        restrict_no_shows(conn, action_id)
+        finish_attendance(conn, action)
         return vo(4, "Successful!")
 
 

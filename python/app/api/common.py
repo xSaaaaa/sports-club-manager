@@ -27,7 +27,7 @@ def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]
         return 0, None
 
     user = fetch_one(conn, "select * from user_view where ID=:user_id", {"user_id": token_row["user_id"]})
-    if not user or not 1 <= int(user.get("state") or 0) != 4:
+    if not user or user.get("state") not in (1, 2, 3):
         return 0, None
 
     return 1, user

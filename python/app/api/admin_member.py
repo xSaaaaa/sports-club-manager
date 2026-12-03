@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
+from ..attendance import COUNT_ABSENCES
 from ..bookings import apply_membership_change
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
@@ -306,7 +307,7 @@ def reset_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
 
         num = fetch_one(
             conn,
-            "select count(*) as c from records, actions where records.user_id = :uid and records.state = 0 and records.action_id = actions.ID and actions.state = 5",
+            COUNT_ABSENCES + " and r.user_id=:uid",
             {"uid": user_id},
         )
         u = exec_one(conn, "update users set unsigned_num=:num where id=:uid", {"num": int(num["c"]) if num else 0, "uid": user_id})
@@ -346,10 +347,7 @@ def query_inbox_data(token: str = Query("")):
         total_members = fetch_one(conn, "select count(*) as c from users where state < 3 and state >= 0")
         total_stuffs = fetch_one(conn, "select count(*) as c from users where name like :n_pattern and student_id like :s_pattern and state = 3", {"n_pattern": "%%", "s_pattern": "%%"})
         total_records = fetch_one(conn, "select count(*) as c from records")
-        total_unsigned = fetch_one(
-            conn,
-            "select count(*) as c from records, actions where records.state = 0 and records.action_id = actions.id and actions.state = 5",
-        )
+        total_unsigned = fetch_one(conn, COUNT_ABSENCES)
         finished_actions = fetch_one(conn, "select count(*) as c from actions where title like :t_pattern and state=5", {"t_pattern": "%%"})
 
         unsign_list = fetch_all(conn, "select * from users where state >= 0 and state < 3 order by unsigned_num DESC, id ASC limit 5")

@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Query
 
-from ..bookings import release_booking
+from ..bookings import fill_waiting_seats, release_booking
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import booking_open, club_now, effective_state
@@ -108,6 +108,7 @@ def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: b
         if not booking_open(action, club_now()):
             return vo(0, "No action")
 
+        now_count = fill_waiting_seats(conn, action)
         in_action = fetch_one(
             conn,
             "select count(*) as c from records where user_id=:uid and action_id=:aid",
@@ -121,8 +122,7 @@ def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: b
         if (in_action and int(in_action["c"]) > 0) or (in_waiting and int(in_waiting["c"]) != 0):
             return vo(1, "Repeated")
 
-        now_count = fetch_one(conn, "select count(*) as c from records where action_id=:aid", {"aid": action_id})
-        if now_count and int(now_count["c"]) >= int(action.get("max_num") or 0):
+        if now_count >= int(action.get("max_num") or 0):
             return vo(2, "Full")
 
         sign_code = str(uuid.uuid4())

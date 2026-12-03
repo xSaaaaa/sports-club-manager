@@ -53,3 +53,24 @@ def test_legacy_duplicates_are_archived_and_constraints_survive_restart(tmp_path
                 conn.exec_driver_sql(statement)
             conn.rollback()
     engine.dispose()
+
+
+def test_checkin_migration_backfills_only_supported_legacy_events(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy-attendance.sqlite3'}")
+    monkeypatch.setattr(db, "engine", engine)
+    with engine.begin() as conn:
+        for statement in SCHEMA_DDL:
+            if statement.lstrip().startswith("CREATE TABLE"):
+                conn.exec_driver_sql(statement)
+        conn.exec_driver_sql("insert into actions(id,state) values (1,4),(2,5),(3,5),(4,5),(5,2)")
+        conn.exec_driver_sql("""insert into records(action_id,user_id,state,sign_time) values
+                            (2,1,1,'2030-01-08 12:00:00'),(3,1,1,null),(4,1,0,null)""")
+
+    db._init_sqlite_schema()
+    with engine.begin() as conn:
+        assert conn.exec_driver_sql("select checkin_opened from actions order by id").scalars().all() == [1, 1, 0, 0, 0]
+        conn.exec_driver_sql("update actions set state=5, checkin_opened=1 where id=5")
+    db._init_sqlite_schema()
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select checkin_opened from actions order by id").scalars().all() == [1, 1, 0, 0, 1]
+    engine.dispose()

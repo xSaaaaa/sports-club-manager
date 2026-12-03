@@ -231,6 +231,84 @@ def member_state(client, admin, uid, username, state):
     })
 
 
+def test_reopening_registration_promotes_eligible_waiters_before_new_signups(club, clock):
+    client, engine = club
+    admin = login(client, "test-admin", admin=True)
+    a, b, c, newcomer = (login(client, "test-" + name) for name in "abcd")
+    deadline, starts = published_fixture(client, clock, admin)
+    assert post(client, "/api/action/attendAction", token=a, action_id=1)["status"] == 3
+    for token in (b, c):
+        assert post(client, "/api/waiting/waitCreate", token=token, action_id=1, borrow=token == c)["status"] == 3
+    clock[0] = deadline
+    assert member_state(client, admin, 4, "test-a", 0).json()["status"] == 3
+    with engine.begin() as conn:
+        # A legacy ineligible entry can still be ahead of the valid queue.
+        conn.exec_driver_sql("insert into waiting(user_id,action_id,rank) values (3,1,0)")
+        assert conn.exec_driver_sql("select count(*) from records").scalar_one() == 0
+
+    assert post(client, "/admin/api/action/update", token=admin, id=1, title="TEST deadline", place="TEST",
+                max_num=1, staff_user_id=2, open_time=starts.isoformat(),
+                close_time=(starts + timedelta(hours=1)).isoformat(),
+                registration_deadline=starts.isoformat())["status"] == 4
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select user_id from records").scalar_one() == 5
+    assert post(client, "/api/action/attendAction", token=newcomer, action_id=1)["status"] == 2
+    booking = post(client, "/api/action/queryRecord", token=b)["data"][0]
+    assert post(client, "/api/action/cancelAction", token=b, record_id=booking["id"])["status"] == 2
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("select user_id, borrow from records").one() == (6, 1)
+        assert conn.exec_driver_sql("select borrow_num from actions").scalar_one() == 1
+
+
+@pytest.mark.parametrize("completed_by", ["admin", "staff"])
+def test_absence_recount_and_resign_match_checkin_status(club, clock, completed_by):
+    client, engine = club
+    admin = login(client, "test-admin", admin=True)
+    staff = login(client, "test-staff")
+    member = login(client, "test-a")
+    for action_id in range(1, 5):
+        start = clock[0] + timedelta(hours=2)
+        assert post(client, "/admin/api/action/create", token=admin, title="TEST absence", place="TEST",
+                    max_num=1, staff_user_id=2, open_time=start.isoformat(),
+                    close_time=(start + timedelta(hours=1)).isoformat())["status"] == 1
+        assert post(client, "/admin/api/action/releaseAction", token=admin, action_id=action_id)["status"] == 2
+        assert post(client, "/api/action/attendAction", token=member, action_id=action_id)["status"] == 3
+        if action_id <= 2:
+            clock[0] = start
+            assert post(client, "/api/staff/startSign", token=staff, action_id=action_id)["status"] == 4
+        clock[0] = start + timedelta(hours=1)
+        if action_id <= 2 and completed_by == "staff":
+            assert post(client, "/api/staff/stopAction", token=staff, action_id=action_id)["status"] == 4
+        else:
+            assert post(client, "/admin/api/action/stopAction", token=admin, action_id=action_id)["status"] == 1
+
+    def verify_count(count):
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("select state, unsigned_num from users where id=4").one() == (2, count)
+        inbox = post(client, "/admin/api/member/queryInboxData", token=admin)["data"]
+        assert inbox["totalUnsignedRecords"] == count
+
+    verify_count(2)
+    assert post(client, "/admin/api/member/resetUserUnsigned", token=admin, user_id=4)["status"] == 2
+    verify_count(2)
+    for action_id, count in ((4, 2), (2, 1)):
+        with engine.connect() as conn:
+            row = conn.exec_driver_sql("select id, sign_code from records where action_id=?", (action_id,)).one()
+        assert post(client, "/admin/api/action/reSign", token=admin, record_id=row.id, sign_code=row.sign_code)["status"] == 2
+        verify_count(count)
+        assert post(client, "/admin/api/member/resetUserUnsigned", token=admin, user_id=4)["status"] == 2
+        verify_count(count)
+
+
+@pytest.mark.parametrize("state, expected", [(1, 1), (2, 1), (3, 1), (0, 0), (4, 0), (5, 0), (99, 0)])
+def test_member_token_requires_an_allowed_role(club, state, expected):
+    client, engine = club
+    token = login(client, "test-a")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("update users set state=? where id=4", (state,))
+    assert post(client, "/api/user/verify", token=token)["status"] == expected
+
+
 def test_suspension_promotes_eligible_member_and_archives_booking(club, clock):
     client, engine = club
     admin = login(client, "test-admin", admin=True)

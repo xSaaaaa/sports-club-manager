@@ -88,8 +88,10 @@ def migrate_tennis(conn: Connection) -> None:
             conn.exec_driver_sql(f"ALTER TABLE actions ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
     for statement in TENNIS_DDL:
         conn.exec_driver_sql(statement)
-    from .migrations import add_booking_constraints
+    from .migrations import add_booking_constraints, add_checkin_opened
 
+    if "checkin_opened" not in columns:
+        add_checkin_opened(conn)
     add_booking_constraints(conn)
 
 
