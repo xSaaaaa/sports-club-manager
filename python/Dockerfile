@@ -4,7 +4,11 @@ LABEL org.opencontainers.image.revision="$RELEASE_SHA"
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt &&     mkdir /data && chown 10001:10001 /data
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -m pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.13/ensurepip \
+    && mkdir /data \
+    && chown 10001:10001 /data
 COPY app ./app
 USER 10001:10001
 EXPOSE 8081

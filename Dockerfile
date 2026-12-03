@@ -13,7 +13,7 @@ RUN npm ci --no-fund --no-audit
 COPY admin-front-end/ ./
 RUN npm run build
 
-FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+FROM nginx:1.30.8@sha256:755983e0e0e568e4c86297cc91485d7a6f9fb73e42d8a19cdba3eac9e8b8cfc9
 ARG RELEASE_SHA
 LABEL org.opencontainers.image.revision="$RELEASE_SHA"
 COPY --from=member /app/dist/ /usr/share/nginx/html/

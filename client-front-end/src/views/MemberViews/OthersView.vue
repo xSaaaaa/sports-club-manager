@@ -48,8 +48,8 @@
           <van-cell title="发起人">{{item.send_user}}</van-cell>
           <van-cell title="接收人">{{item.receive_user == '' ? 'Anyone' : item.receive_user}}</van-cell>
           <van-cell>
-            <van-button @click="onRefuseClick(item.id)" v-if="item.receive_user != ''" type="danger" size="small" icon="cross">Refuse</van-button>&nbsp
-            <van-button @click="onAcceptClick(item.id)" type="success" size="small" icon="success">Accept</van-button>
+            <van-button @click="onRefuseClick(item.id)" v-if="item.receive_user != ''" type="danger" size="small" icon="cross">拒绝</van-button>&nbsp
+            <van-button @click="onAcceptClick(item.id)" type="success" size="small" icon="success">接受</van-button>
           </van-cell>
         </van-cell-group>
         <br/>

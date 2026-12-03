@@ -19,7 +19,7 @@
       <lay-form-item label="人数上限">
         <lay-input-number :disabled="actionInf.state > 1" v-model="actionInf.max_num" min="1" max="40"></lay-input-number>
       </lay-form-item>
-      <lay-quote>Duty Information (Non-Editable After the Start)</lay-quote>
+      <lay-quote>组织者和签到设置</lay-quote>
       <lay-form-item label="组织者">
         <lay-select :disabled="actionInf.state > 3" v-model="actionInf.staff_user_id" placeholder="請選擇" style="width: 210pt">
           <template #header>
@@ -46,16 +46,16 @@
       <lay-form-item label="微信联系群（选填）">
         <div class="file-upload-wrapper" >
           <input :disabled="actionInf.state > 3" type="file" id="file-upload" class="file-upload" @change="onFileChange" accept="image/*"/>
-          <label for="file-upload" :class="actionInf.state > 3 ? 'file-upload-label-disabled' : 'file-upload-label'"><lay-icon type="layui-icon-link"/> Upload QR Code</label>
+          <label for="file-upload" :class="actionInf.state > 3 ? 'file-upload-label-disabled' : 'file-upload-label'"><lay-icon type="layui-icon-link"/> 上传二维码</label>
         </div>
-        &nbsp;&nbsp;<p style="font-size: 9pt; color: gray; margin-left: 130pt; margin-top: -18pt">*with automatic recognition</p>
+        &nbsp;&nbsp;<p style="font-size: 9pt; color: gray; margin-left: 130pt; margin-top: -18pt">自动识别二维码</p>
         <div v-if="decodedResult" style="font-size: 10pt; margin-top: 8pt">QR Code is Uploaded:
-          <lay-button v-if="!qrcodeShow" size="xs" type="warm" @click="this.qrcodeShow = 1" prefix-icon="layui-icon-show">Preview</lay-button>
-          <lay-button v-else size="xs" type="danger" @click="this.qrcodeShow = 0" prefix-icon="layui-icon-reduce-circle" >Hide</lay-button>
+          <lay-button v-if="!qrcodeShow" size="xs" type="warm" @click="this.qrcodeShow = 1" prefix-icon="layui-icon-show">预览</lay-button>
+          <lay-button v-else size="xs" type="danger" @click="this.qrcodeShow = 0" prefix-icon="layui-icon-reduce-circle" >隐藏</lay-button>
           <br/>
           <lay-qrcode v-show="qrcodeShow" :text="actionInf.wechat_url"></lay-qrcode>
         </div>
-        <div v-else style="font-size: 10pt; margin-top: 5pt">The QR code does not exist or is not recognized!</div>
+        <div v-else style="font-size: 10pt; margin-top: 5pt">尚未识别到二维码</div>
       </lay-form-item>
       <lay-form-item label="开始时间">
         <lay-date-picker :disabled="actionInf.state > 3" type="datetime" v-model="actionInf.open_time" placeholder="选择开始时间" readonly allowClear></lay-date-picker>
@@ -71,7 +71,7 @@
         <lay-button style="background-color: forestgreen; color: white" @click="onContinueReleaseAction()" v-if="actionInf.state === 3" prefix-icon="layui-icon-play"> 重新开放报名</lay-button>
       </div>
       <div style="text-align: right; margin-top: -37px;" v-if="actionInf.state < 4">
-        <lay-button @click="this.editActionShow = false"><lay-icon type="layui-icon-close"/> Close</lay-button>
+        <lay-button @click="this.editActionShow = false"><lay-icon type="layui-icon-close"/> 关闭</lay-button>
         <lay-button type="primary" style="margin-right: 20px" @click="onEditSubmit" :disabled="disabled"><lay-icon type="layui-icon-list"/> 保存</lay-button>
       </div>
       <div style="text-align: right; margin-top: 5px;" v-if="actionInf.state === 4">
@@ -115,8 +115,8 @@
               <lay-dropdown-menu>
                 <lay-dropdown-menu-item @click="queryData(0)"><span v-if="query.state===0"><lay-icon type="layui-icon-ok"/></span> All Status</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(1)"><span v-if="query.state===1"><lay-icon type="layui-icon-ok"/></span> 草稿</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(2)"><span v-if="query.state===2"><lay-icon type="layui-icon-ok"/></span> In Participating</lay-dropdown-menu-item>
-                <lay-dropdown-menu-item @click="queryData(3)"><span v-if="query.state===3"><lay-icon type="layui-icon-ok"/></span> Entry Closed</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(2)"><span v-if="query.state===2"><lay-icon type="layui-icon-ok"/></span> 报名中</lay-dropdown-menu-item>
+                <lay-dropdown-menu-item @click="queryData(3)"><span v-if="query.state===3"><lay-icon type="layui-icon-ok"/></span> 报名已截止</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(4)"><span v-if="query.state===4"><lay-icon type="layui-icon-ok"/></span> 进行中</lay-dropdown-menu-item>
                 <lay-dropdown-menu-item @click="queryData(5)"><span v-if="query.state===5"><lay-icon type="layui-icon-ok"/></span> 已结束</lay-dropdown-menu-item>
               </lay-dropdown-menu>
@@ -302,11 +302,11 @@ export default {
         case 1:
           obj.status_name = '草稿'; break;
         case 2:
-          obj.status_name = 'In Participating'; break;
+          obj.status_name = '报名中'; break;
         case 3:
-          obj.status_name = 'Entry Closed'; break;
+          obj.status_name = '报名已截止'; break;
         case 4:
-          obj.status_name = 'In Process'; break;
+          obj.status_name = '签到中'; break;
         case 5:
           obj.status_name = '已结束';
       }
@@ -498,7 +498,7 @@ export default {
       );
     },
     onReleaseSubmit(){
-      layer.confirm(`Whether to confirm the release of the event “${this.actionInf.title}”, after the release of all members can participate, and the event base information can not be modified.`,
+      layer.confirm(`确认发布球局“${this.actionInf.title}”？发布后会员可以报名，核心信息将锁定。`,
           {
             title:"查询",
             icon: 3,
@@ -562,7 +562,7 @@ export default {
             title:"查询",
             icon: 3,
             btn: [
-              {text:'Close', callback: (id) => {
+              {text:'关闭', callback: (id) => {
                   this.disabled = true;
                   layer.close(id);
                   this.$http.post(`/action/stopRegisterAction?token=${Cookies.get('admin_token')}&action_id=${this.actionInf.id}`)
