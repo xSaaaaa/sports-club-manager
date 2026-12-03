@@ -17,7 +17,7 @@
           <van-field v-model.number="tennisLevel" label="自评水平" type="number" placeholder="1.0–7.0，步进 0.5" required />
           <van-field v-model.trim="district" label="常打区域" placeholder="选填" />
           <van-field v-model.trim="email" label="邮箱" type="email" placeholder="选填" />
-          <p>密码至少 8 位，包含大小写字母、数字和特殊符号。提交后由俱乐部审核。</p>
+          <p>凭有效邀请码注册并登录。密码至少 8 位，包含大小写字母、数字和特殊符号。</p>
         </template>
         <van-button block type="primary" native-type="submit" :loading="busy">{{ mode === 'bind' ? '绑定并登录' : '提交注册' }}</van-button>
       </van-form>

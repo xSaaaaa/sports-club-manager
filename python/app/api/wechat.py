@@ -273,13 +273,13 @@ def register(request: Request, data: Enrollment):
         error = consume_invite(conn, data.invite_code, request, params["username"])
         if not error:
             exec_one(conn, """
-                INSERT INTO users(username,name,email,password,state,student_id,tennis_level,district)
-                VALUES (:username,:name,:email,:password,-1,:member,:level,:district)
+                INSERT INTO users(username,name,email,password,state,student_id,tennis_level,district,platform_role)
+                VALUES (:username,:name,:email,:password,2,:member,:level,:district,'member')
             """, params)
             user = fetch_one(conn, "select ID from users where username=:username", params)
             link(conn, flow, user["id"])
             consume_flow(conn, flow)
-            audit(conn, user["id"], "application_submitted", user["id"], {"via": "wechat"})
+            audit(conn, user["id"], "invite_enrolled", user["id"], {"via": "wechat"})
             return issue_member_session(conn, user["id"])
     raise HTTPException(*error)
 

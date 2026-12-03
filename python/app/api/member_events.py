@@ -164,7 +164,7 @@ def list_events(token: ClubToken, category: Category | None = None, day: date | 
         for row in rows:
             times = event_times(row)
             state = event_status(row, now)
-            history = state in ("ended", "canceled")
+            history = row["venue_id"] is None or state in ("ended", "canceled")
             owned = row["staff_user_id"] == uid
             confirmed = row["my_record"] is not None
             queued = row["my_queue"] is not None
@@ -176,7 +176,7 @@ def list_events(token: ClubToken, category: Category | None = None, day: date | 
                         or (bool(row["my_past"]) and not (owned or confirmed or queued)),
                 }[category]
             else:
-                included = bool(times and now < times[1] and (status == state if status else state == "open"))
+                included = bool(not history and times and now < times[1] and (status == state if status else state == "open"))
             if (included and (not day or times and times[1].date() == day)
                     and (not district or row["district"] == district)
                     and (not format or row["format"] == format)

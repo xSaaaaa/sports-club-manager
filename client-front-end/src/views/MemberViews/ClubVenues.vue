@@ -8,13 +8,17 @@
       <label>区域<input v-model.trim="filters.district" list="venue-districts" placeholder="全部区域"></label>
       <datalist id="venue-districts"><option v-for="district in districts" :key="district" :value="district" /></datalist>
       <label>室内外<select v-model="filters.indoor"><option value="">全部</option><option value="true">室内</option><option value="false">室外</option></select></label>
-      <label>地面类型<input v-model.trim="filters.surface" placeholder="全部地面"></label>
-      <label>场地类型<input v-model.trim="filters.court_type" placeholder="全部场地"></label>
-      <label>最低参考价（元/小时）<input v-model="filters.min_price" type="number" min="0" step="0.01"></label>
-      <label>最高参考价（元/小时）<input v-model="filters.max_price" type="number" min="0" step="0.01"></label>
+      <div v-show="showMore" id="venue-more-filters" class="club-wide club-fields">
+        <label>地面类型<input v-model.trim="filters.surface" placeholder="全部地面"></label>
+        <label>场地类型<input v-model.trim="filters.court_type" placeholder="全部场地"></label>
+        <label>最低参考价（元/小时）<input v-model="filters.min_price" type="number" min="0" step="0.01"></label>
+        <label>最高参考价（元/小时）<input v-model="filters.max_price" type="number" min="0" step="0.01"></label>
+      </div>
       <button class="club-cta primary" :disabled="loading">筛选场馆</button>
-      <button class="club-cta" type="button" @click="mapOpen = !mapOpen">{{ mapOpen ? '隐藏地图' : '地图展示' }}</button>
+      <button class="club-cta" type="button" aria-controls="venue-more-filters" :aria-expanded="showMore"
+        @click="showMore = !showMore">{{ showMore ? '收起筛选' : '更多筛选' }}</button>
     </form>
+    <button class="club-cta venue-map-toggle" type="button" @click="mapOpen = !mapOpen">{{ mapOpen ? '隐藏地图' : '场馆地图' }}</button>
     <section v-if="mapOpen" class="club-panel">
       <label v-if="withCoordinates.length" class="club-field">选择地图上的场馆
         <select v-model="mapId"><option v-for="item in withCoordinates" :key="item.id" :value="item.id">{{ item.name }}</option></select>
@@ -86,6 +90,7 @@ const venue = ref(null);
 const error = ref('');
 const loading = ref(false);
 const more = ref(false);
+const showMore = ref(false);
 const mapOpen = ref(false);
 const mapId = ref(null);
 const withCoordinates = computed(() => items.value.filter(item => item.latitude !== null));
@@ -137,3 +142,7 @@ async function load(append = false) {
 }
 load();
 </script>
+
+<style scoped>
+.venue-map-toggle { margin-bottom: 12px; }
+</style>

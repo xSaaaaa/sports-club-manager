@@ -19,8 +19,8 @@
       <option v-for="court in courts" :key="court.id" :value="court.id">{{ court.name }}</option>
     </select></label>
     <label>场号（选填）<input v-model.trim="form.court_number" maxlength="40" :disabled="locked"></label>
-    <label>开始时间（北京时间）<input v-model="form.open_time" type="datetime-local" :min="editing ? undefined : minStart" :disabled="locked" required></label>
-    <label>结束时间（北京时间）<input v-model="form.close_time" type="datetime-local" :min="form.open_time" :disabled="locked" required></label>
+    <label class="club-time-field">开始时间（北京时间）<input v-model="form.open_time" type="datetime-local" :min="editing ? undefined : minStart" :disabled="locked" required></label>
+    <label class="club-time-field">结束时间（北京时间）<input v-model="form.close_time" type="datetime-local" :min="form.open_time" :disabled="locked" required></label>
     <label>最低水平<select v-model="form.level_min" :disabled="locked">
       <option :value="null">不限</option><option v-for="level in levels" :key="level" :value="level">{{ level.toFixed(1) }}</option>
     </select></label>

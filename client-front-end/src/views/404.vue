@@ -1,5 +1,6 @@
 <template>
-  <div style="display: flex; justify-content: center; align-items: center; height: 80vh;">
-      <van-empty image="error" description="404: 當前頁面不存在" />
-  </div>
+  <main class="auth-card">
+    <h1>页面找不到</h1>
+    <router-link to="/">返回俱乐部首页</router-link>
+  </main>
 </template>

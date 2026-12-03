@@ -44,71 +44,17 @@
 
   <lay-layout class="layout">
     <lay-header>
-      <lay-row space="3">
-        <lay-col md="10">
-          <h3>
-            &nbsp;&nbsp; <lay-avatar :src="require('../../public/club.svg')" radius></lay-avatar>&nbsp;常网俱乐部 · 管理后台 &nbsp;
-          </h3>
-        </lay-col>
-        <lay-col md="14" style="text-align: right; margin-top: 0px;">
-          你好，{{this.userInf.name}}&nbsp;
-          <lay-button-group style="margin-top: -3px;">
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(2)"><lay-icon type="layui-icon-cellphone"/> 修改联系方式 </lay-button>
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="onEventCall(1)"><lay-icon type="layui-icon-password"/> 修改密码 </lay-button>
-            <lay-button border-style="dashed" style="color: white" size="xs" @click="logout"><lay-icon type="layui-icon-logout"/> 退出登录 </lay-button>
-          </lay-button-group>
-          &nbsp;&nbsp;&nbsp;&nbsp;
-        </lay-col>
-      </lay-row>
+      <div class="admin-header">
+        <h3><lay-avatar :src="require('../../public/club.svg')" radius />常网俱乐部 · 管理后台</h3>
+        <div class="admin-account-actions">
+          <span>{{ userInf.name }}</span>
+          <button type="button" @click="onEventCall(2)">修改联系方式</button>
+          <button type="button" @click="onEventCall(1)">修改密码</button>
+          <button type="button" @click="logout">退出登录</button>
+        </div>
+      </div>
     </lay-header>
-    <lay-layout>
-      <lay-side>
-        <lay-menu v-model:selected-key="selectedKey" inverted="true" v-model:openKeys="openKeys" :tree="true" @change-selected-key="onMenuClicked">
-          <lay-menu-item id="9">
-            <lay-icon type="layui-icon-home"/> 俱乐部维护
-          </lay-menu-item>
-          <lay-menu-item id="1">
-            <lay-icon type="layui-icon-home"/> 历史总览
-          </lay-menu-item>
-          <lay-sub-menu id="A">
-            <template #title>
-              <lay-icon type="layui-icon-username"/> 会员账号
-            </template>
-            <lay-menu-item id="2">
-              <lay-icon type="layui-icon-user"/> 管理
-            </lay-menu-item>
-            <lay-menu-item id="4">
-              <lay-icon type="layui-icon-face-cry"/> 缺席管理
-            </lay-menu-item>
-          </lay-sub-menu>
-          <lay-sub-menu id="B">
-            <template #title>
-              <lay-icon type="layui-icon-template"/> 球局
-            </template>
-            <lay-menu-item id="5">
-              <lay-icon type="layui-icon-addition"/> 管理员代发
-            </lay-menu-item>
-            <lay-menu-item id="6">
-              <lay-icon type="layui-icon-app"/> 管理
-            </lay-menu-item>
-          </lay-sub-menu>
-          <lay-sub-menu id="C">
-            <template #title>
-              <lay-icon type="layui-icon-template-one"/> 记录
-            </template>
-            <lay-menu-item id="7">
-              <lay-icon type="layui-icon-form"/> 出场记录
-            </lay-menu-item>
-            <lay-menu-item id="8">
-              <lay-icon type="layui-icon-log"/> 组织记录
-            </lay-menu-item>
-          </lay-sub-menu>
-        </lay-menu>
-      </lay-side>
-      <lay-body>
-        <router-view />
-      </lay-body>
-    </lay-layout>
+    <main class="admin-content"><router-view /></main>
   </lay-layout>
 </template>
 
@@ -127,18 +73,10 @@ export default {
         .catch(error =>{
           // console.log(error);
         });
-    for(var i in this.route_inf){
-      if(this.$route.path === this.route_inf[i].path || this.$route.path === this.route_inf[i].path + '/'){
-        this.selectedKey = this.route_inf[i].id;
-        return;
-      }
-    }
   },
   data(){
     return{
       isLevel: false,
-      openKeys: [],
-      selectedKey: [],
       verifyCodeShow: false,
       verifyEventId: 0,
       changePasswordShow: false,
@@ -151,31 +89,7 @@ export default {
         email: '',
         wechat_id: ''
       },
-      userInf:{
-      },
-      route_inf:[
-        {id:"9", path:"/main/club"},
-        {id:"1", path:"/main/inbox"},
-        {id:"2", path:"/main/user"},
-        {id:"3", path:"/main/user/approve"},
-        {id:"4", path:"/main/user/credit"},
-        {id:"5", path:"/main/action/create"},
-        {id:"6", path:"/main/action"},
-        {id:"7", path:"/main/records"},
-        {id:"8", path:"/main/records/worker"},
-      ]
-    }
-  },
-  watch: {
-    '$route'(to, from) {
-      if(to.path !== from.path){
-        for(var i in this.route_inf){
-          if(to.path === this.route_inf[i].path || to.path === this.route_inf[i].path + '/'){
-            this.selectedKey = this.route_inf[i].id;
-            return;
-          }
-        }
-      }
+      userInf:{},
     }
   },
   methods:{
@@ -184,14 +98,6 @@ export default {
       Cookies.remove('admin_token');
       layer.msg('Logout Successfully!', {time: 1500});
       this.$router.push('/login');
-    },
-    onMenuClicked(){
-      for(var i in this.route_inf){
-        if(this.selectedKey === this.route_inf[i].id){
-          this.$router.push(this.route_inf[i].path);
-          return;
-        }
-      }
     },
     onVerifyCodeSuccess(){
       this.verifyCodeShow = false;
@@ -309,26 +215,18 @@ export default {
 <style lang="less">
 .layout .layui-header {
   width: 100%;
-  line-height: 60px;
-  justify-content: center;
   background: #163d2c;
   color: white;
 }
-.layout .layui-side {
-  height: calc(99.9vh - 60px);
-  display: flex;
-}
-.layout .layui-body {
-  height: calc(99.9vh - 60px);
-  display: flex;
-  min-width: 0;
-  background-color: #f6f8f3;
-}
+.admin-header, .admin-header h3, .admin-account-actions { display: flex; align-items: center; gap: 10px; }
+.admin-header { min-height: 60px; padding: 0 16px; justify-content: space-between; }
+.admin-header h3 { font-size: 16px; }
+.admin-header button { border: 1px solid #ffffff70; border-radius: 6px; background: transparent; color: inherit; padding: 5px 9px; cursor: pointer; }
+.admin-content { width: 100%; min-width: 0; }
 @media (max-width: 640px) {
-  .layout .layui-header { height: auto; min-height: 60px; line-height: 34px; }
-  .layout .layui-layout { flex-direction: column; }
-  .layout .layui-side { width: 100%; height: auto; }
-  .layout .layui-side .layui-menu { width: 100%; }
-  .layout .layui-body { height: auto; }
+  .layout .layui-header { height: auto; }
+  .admin-header { flex-wrap: wrap; padding: 8px 12px; }
+  .admin-account-actions { width: 100%; flex-wrap: wrap; }
+  .admin-header button { min-height: 36px; }
 }
 </style>

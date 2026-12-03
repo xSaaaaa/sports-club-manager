@@ -6,7 +6,7 @@
     </div>
     <p>{{ when(event.open_time) }} · {{ event.venue_name }}</p>
     <p class="club-meta">
-      {{ event.format || '网球' }} · {{ event.booking_status === 'confirmed' ? '场地已确认' : event.legacy ? '旧版球局' : '场地待预订' }}
+      {{ event.format || '网球' }}<template v-if="!event.legacy"> · {{ event.booking_status === 'confirmed' ? '场地已确认' : '场地待预订' }}</template>
     </p>
     <div class="club-card-top">
       <span class="club-meta">{{ fee }} · {{ level }}</span>
@@ -22,6 +22,7 @@ import { money, statuses, when } from '@/clubApi';
 const props = defineProps({ event: { type: Object, required: true } });
 const status = computed(() => {
   const event = props.event;
+  if (event.legacy) return '历史记录';
   return event.status === 'open' && event.confirmed >= event.max_num ? '候补开放' : statuses[event.status];
 });
 const fee = computed(() => {

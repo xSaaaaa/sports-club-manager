@@ -22,7 +22,7 @@ ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.pu
 
 微信和 SMTP 可独立启用。缺少真实凭据时保留账号密码登录，微信入口隐藏，邮件找回保持未启用。微信需配置微信平台审核过的 AppID、授权域名与回调，并将对应 Secret 放入 `.env.secrets`。详见 [微信登录接入](WECHAT_AUTH.md)。SMTP 需配置 `SMTP_HOST`、`SMTP_USER` 和 `SMTP_FROM`，将 `SMTP_PASSWORD` 写入 `.env.secrets`。需要指定端口时在 `.env.secrets` 设置 `SMTP_PORT`，默认 `587` 使用 STARTTLS，`465` 使用隐式 TLS。启用后使用真实邮箱验证投递及一次性验证码消费。
 
-上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录并签发首批邀请码。已有球局地点按原样保留。
+上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录，并在「俱乐部维护 → 邀请码」签发首个邀请码。已有球局地点按原样保留。
 
 ## 备份、升级和恢复
 

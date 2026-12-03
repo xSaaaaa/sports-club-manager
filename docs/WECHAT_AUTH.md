@@ -11,7 +11,7 @@
 1. 将 `PUBLIC_ORIGIN` 设为正式 HTTPS 源，例如 `https://club.tennis.autokraft.cn`。平台回调域填写 `club.tennis.autokraft.cn`，授权回调路径使用 `/api/wechat/callback`。如平台要求校验文件，将其部署到指定路径。
 2. 网站应用设置 `WECHAT_WEB_APP_ID`，服务号设置 `WECHAT_OA_APP_ID`。在私密的 `.env.secrets` 中分别设置 `WECHAT_WEB_SECRET` 和 `WECHAT_OA_SECRET`。两种授权可独立启用。
 3. 两个 AppID 确认归入同一开放平台账号后，才设置稳定的 `WECHAT_UNION_NAMESPACE`。默认使用 AppID 与 OpenID。如果渠道未返回 UnionID，用户仍可通过账号密码显式绑定。
-4. 在真实 HTTPS 地址验证允许和取消授权、首次注册及审核、绑定已有账号、同身份重复登录、解除绑定、退出和密码备用登录。未配置的渠道隐藏入口。
+4. 在真实 HTTPS 地址验证允许和取消授权、凭有效邀请码首次注册并直接登录、绑定已有账号、同身份重复登录、解除绑定、退出和密码备用登录。未配置的渠道隐藏入口。
 5. 自动测试在测试进程内注入模拟交换结果。生产代码只连接官方接口。
 
 浏览器使用 Secure、HttpOnly 的短期授权 Cookie。服务端保存摘要并一次性消费 state 和授权交接。不依据昵称、头像或微信号文本合并账号。

@@ -11,7 +11,7 @@
       <van-button block type="primary" native-type="submit" :loading="busy">登录</van-button>
     </van-form>
     <nav>
-      <router-link :to="{ name: 'register', query: { next: returnPath || undefined } }">申请入会</router-link>
+      <router-link :to="{ name: 'register', query: { next: returnPath || undefined } }">注册会员</router-link>
       <router-link to="/findAccount">找回账号</router-link><router-link to="/resetPassword">重置密码</router-link>
     </nav>
   </main>

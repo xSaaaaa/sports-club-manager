@@ -1,22 +1,12 @@
 <template>
-  <lay-exception status="404" title="404" describe="页面找不到" style="margin-top: 30vh">
-    <template #extra>
-      <lay-button @click="onBackClick">返回</lay-button>
-      <lay-button type="primary" @click="onInboxClick">Go to Inbox</lay-button>
-    </template>
-  </lay-exception>
+  <main class="admin-not-found">
+    <h1>页面找不到</h1>
+    <router-link to="/main/club">返回管理后台</router-link>
+  </main>
 </template>
 
-<script>
-
-export default {
-  methods:{
-    onBackClick(){
-      this.$router.go(-1);
-    },
-    onInboxClick(){
-      this.$router.push('/');
-    }
-  }
-}
-</script>
+<style scoped>
+.admin-not-found { max-width: 480px; margin: 18vh auto 0; padding: 20px; text-align: center; }
+.admin-not-found h1 { margin-bottom: 16px; }
+.admin-not-found a { color: #24553c; text-decoration: underline; }
+</style>

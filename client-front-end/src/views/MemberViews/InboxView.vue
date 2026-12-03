@@ -1,387 +1,128 @@
 <template>
-  <van-toast v-model:show="loading" type="loading" overlay="true" duration="0"
-             forbid_click="true" message="加载中…"></van-toast>
-  <van-action-sheet v-model:show="setPasswordShow" :z-index="100" title="修改密码">
-    <van-cell-group>
-      <van-field
-          label-width="9em"
-          v-model="changeInf.originPass"
-          type="password"
-          name="原密碼"
-          label="当前密码"
-          placeholder=""
-      />
-      <van-field
-          label-width="8em"
-          v-model="changeInf.newPass"
-          type="password"
-          name="新密碼"
-          label="新密码"
-          placeholder=""
-      />
-      <van-field
-          label-width="9em"
-          v-model="changeInf.confirmPass"
-          type="password"
-          name="密碼確認"
-          label="确认密码"
-          placeholder=""
-      />
-      <br/>
-      <van-row justify="center">
-        <van-button round block type="primary" @click="changePassPre" icon="guide-o" style="width: 200px">
-          Change Password
-        </van-button>
-      </van-row>
-      <br/>
-    </van-cell-group>
-  </van-action-sheet>
-  <van-action-sheet v-model:show="setContactShow" :z-index="100" title="修改联系方式">
-    <p style="font-size: 8pt; color: gray; margin-left: 10pt"> Note: To update member personal information, you must contact customer service with a copy of your ID card to register!</p>
-    <van-cell-group>
-      <van-field
-          v-model="changeInf.originPass"
-          type="password"
-          name="密碼"
-          label="密码"
-          placeholder="请输入当前密码"
-      />
-      <van-field
-          v-model="changeInf.phone"
-          type="tel"
-          name="手機號碼"
-          label="手机号"
-          placeholder="请输入手机号"
-      />
-      <van-field
-          v-model="changeInf.email"
-          type="text"
-          name="郵箱"
-          label="邮箱"
-          placeholder="请输入邮箱"
-      />
-      <van-field
-          v-model="changeInf.wechat_id"
-          name="微信號"
-          label="微信号"
-          placeholder="用于球局联络"
-      />
-      <br/>
-      <van-row justify="center">
-        <van-button round block type="primary" @click="changeContactPre" icon="guide-o" style="width: 200px">
-          Update
-        </van-button>
-      </van-row>
-      <br/>
-    </van-cell-group>
-  </van-action-sheet>
-  <van-cell-group inset>
-    <div style="margin: 20px 20px 0px 20px">
-      {{memInf.name}}，你好
-    </div>
-    <van-cell></van-cell>
-    <van-cell title="账号" size="small">{{memInf.username}}</van-cell>
-    <van-cell title="会员编号">{{memInf.student_id}}</van-cell>
-    <van-cell title="手机号">{{memInf.phone}}</van-cell>
-    <van-cell title="邮箱" v-if="memInf.email !== ''">{{memInf.email}}</van-cell>
-    <van-cell title="微信号">{{memInf.wechat_id}}</van-cell>
-    <van-cell title="状态">{{memberStatus}}</van-cell>
-    <van-cell title="缺席次数" v-if="memInf.state >= 0 && memInf.state <= 2">{{memInf.unsigned_num}}</van-cell>
-    <van-cell title="组织次数" v-if="memInf.state === 3">{{memInf.unsigned_num}}</van-cell>
-  </van-cell-group>
-  <br/>
-  <van-cell-group inset>
-    <van-cell title="账号操作"/>
-    <van-cell title="修改密码"  is-link @click="onChangePassShow"/>
-    <van-cell title="修改联系方式"  is-link @click="onChangeContactShow"/>
-    <van-cell v-if="wechatAvailable" title="绑定或解除微信" is-link @click="wechatDialog = true" />
-    <van-dialog v-model:show="wechatDialog" title="微信账号" :show-confirm-button="false" close-on-click-overlay>
-      <div style="padding: 16px">
-        <a v-if="wechatLoginEnabled" href="/api/wechat/start">授权微信并绑定账号</a>
-        <van-field v-model="wechatPassword" type="password" placeholder="输入会员密码以解除绑定" />
-        <van-button block plain type="danger" @click="unlinkWechat">解除微信绑定</van-button>
+  <router-link class="club-back" to="/main/mine">‹ 返回我的</router-link>
+  <h1>账号设置</h1>
+  <p v-if="error" class="club-error" role="alert">{{ error }}</p>
+  <p v-if="notice" role="status">{{ notice }}</p>
+  <p v-if="!account && !error" role="status">正在加载账号资料…</p>
+  <template v-if="account">
+    <section class="club-panel">
+      <h2>{{ account.username }}</h2>
+      <p v-if="account.student_id" class="club-meta">会员编号 {{ account.student_id }}</p>
+    </section>
+
+    <details class="club-panel">
+      <summary>修改密码</summary>
+      <form class="club-fields" @submit.prevent="changePassword">
+        <label class="club-wide">当前密码<input v-model="password.current" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="club-wide">新密码<input v-model="password.new" type="password" autocomplete="new-password" required maxlength="128"></label>
+        <label class="club-wide">确认新密码<input v-model="password.confirm" type="password" autocomplete="new-password" required maxlength="128"></label>
+        <p class="club-wide club-meta">至少 8 位，须包含大小写字母、数字和特殊符号。</p>
+        <button class="club-cta primary club-wide" :disabled="busy">保存密码</button>
+      </form>
+    </details>
+
+    <details class="club-panel">
+      <summary>修改联系方式</summary>
+      <form class="club-fields" @submit.prevent="saveContact">
+        <label class="club-wide">当前密码<input v-model="contact.origin_pass" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="club-wide">手机号<input v-model.trim="contact.phone" type="tel" autocomplete="tel" maxlength="20"></label>
+        <label class="club-wide">找回邮箱<input v-model.trim="contact.email" type="email" autocomplete="email" maxlength="100"></label>
+        <label class="club-wide">微信号<input v-model.trim="contact.wechat_id" maxlength="50"></label>
+        <button class="club-cta primary club-wide" :disabled="busy">保存联系方式</button>
+      </form>
+    </details>
+
+    <details v-if="wechat.linked_available" class="club-panel">
+      <summary>微信登录绑定</summary>
+      <div class="club-actions">
+        <a v-if="wechat.enabled" class="club-cta" href="/api/wechat/start">授权微信并绑定账号</a>
       </div>
-    </van-dialog>
-    <van-cell title="退出登录" is-link @click="signout"/>
-  </van-cell-group>
-  <br/>
-  <br/>
-  <br/>
-  <br/>
+      <form class="club-fields" @submit.prevent="unlinkWechat">
+        <label class="club-wide">当前密码<input v-model="wechatPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <button class="club-cta danger club-wide" :disabled="busy">解除微信绑定</button>
+      </form>
+    </details>
+  </template>
 </template>
 
-<script>
-import Cookies from "js-cookie";
-import {showSuccessToast, showFailToast, showToast, showDialog} from "vant";
-import { showConfirmDialog } from 'vant';
+<script setup>
+import { reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import axios from 'axios';
+import Cookies from 'js-cookie';
 
-export default {
-  data(){
-    return {
-      memInf: {
-        name: '',
-        username: '',
-        student_id: '',
-        phone: '',
-        email: '',
-        wechat_id: '',
-        state: 0,
-        unsigned_num: 0
-      },
-      changeInf: {
-        originPass: '',
-        newPass: '',
-        confirmPass: '',
-        wechat_id: '',
-        phone: '',
-        email: '',
-      },
-      loading: false,
-      wechatAvailable: false,
-      wechatLoginEnabled: false,
-      wechatDialog: false,
-      wechatPassword: '',
-      setPasswordShow: false,
-      setContactShow: false,
-      isChangePassVerifyShow: false,
-      isChangeContactVerifyShow: false,
+const router = useRouter();
+const account = ref(null);
+const password = reactive({ current: '', new: '', confirm: '' });
+const contact = reactive({ origin_pass: '', phone: '', email: '', wechat_id: '' });
+const wechat = ref({});
+const wechatPassword = ref('');
+const error = ref('');
+const notice = ref('');
+const busy = ref(false);
 
-    };
-  },
-  computed: {
-    memberStatus() {
-      switch (this.memInf.state) {
-        case 0:
-          return '停用';
-        case 1:
-          return '限制报名';
-        case 2:
-          return '正常';
-        case 3:
-          return '组织者'
-        case 4:
-          return '管理员'
-      }
-      return 'Unknown';
-    }
-  },
-  created(){
-    this.$http.get('/wechat/options').then(({ data }) => {
-      this.wechatAvailable = data.linked_available;
-      this.wechatLoginEnabled = data.enabled;
-    }).catch(() => {});
-    this.loading = true;
-    if(this.$route.name === 'member_membership')
-      this.$memberVerify();
-    else
-      this.$staffVerify();
-    this.$http.post('/user/verify?token='+Cookies.get('token'))
-        .then(response => {
-
-          this.memInf = response.data.data;
-          this.loading = false;
-        })
-        .catch(error =>{
-          this.loading = false;
-
-        });
-  },
-  methods: {
-    async unlinkWechat() {
-      if (!this.wechatPassword) return showFailToast('请输入当前密码');
-      try {
-        await this.$http.post('/wechat/unlink', { token: Cookies.get('token'), password: this.wechatPassword });
-        this.wechatDialog = false;
-        showSuccessToast('微信绑定已解除');
-      } catch { showFailToast('解除绑定失败，请检查密码后重试'); }
-      finally { this.wechatPassword = ''; }
-    },
-    signout(){
-      this.$http.post('/user/logout?token='+Cookies.get('token')).then(function (a){}).catch(function(a){});
-      Cookies.remove('token');
-      showFailToast('This account has been logged out.');
-      this.$router.push('/inbox');
-    },
-    onChangePassShow(){
-      this.changeInf.confirmPass = '';
-      this.changeInf.newPass = '';
-      this.changeInf.originPass = '';
-      this.setPasswordShow = true;
-    },
-    changePassPre(){
-      if(this.changeInf.originPass === '' || this.changeInf.newPass === '' || this.changeInf.confirmPass === ''){
-        showFailToast('Password cannot be empty');
-        return;
-      }
-      if(this.changeInf.newPass !== this.changeInf.confirmPass){
-        showFailToast('Inconsistency between two passwords');
-        return;
-      }
-      this.onChangePassClick();
-    },
-    onChangePassClick(){
-      this.isChangePassVerifyShow = false;
-      this.loading = true;
-      const pattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[$@$!%*?&])[A-Za-z\d$@$!%*?&]{8,}/;
-      if(pattern.test(this.changeInf.newPass) === false){
-        this.loading = false;
-        showToast("The currently set password does not meet the rules: The password must be at least 8 characters long and contain uppercase and lowercase letters, numbers, and special symbols");
-        return;
-      }
-      const token = Cookies.get('token');
-      this.$http.post(`/user/password?token=${token}&origin_pass=${encodeURIComponent(this.changeInf.originPass)}&new_pass=${encodeURIComponent(this.changeInf.newPass)}`)
-          .then(response =>{
-            this.loading = false;
-            if(response.data.status <= 0){
-              showFailToast('Account Abnormal');
-            }
-            if(response.data.status === 1){
-              showFailToast('The original password was entered incorrectly.');
-            }
-            if(response.data.status === 2){
-              showFailToast('Database abnormality');
-            }
-            if(response.data.status === 3){
-              Cookies.remove('token');
-              this.$router.replace('/login');
-              showSuccessToast('Modification Successful');
-              this.setPasswordShow = false;
-            }
-          })
-          .catch(error =>{
-            this.loading = false;
-
-            showSuccessToast('Modification Successful');
-          });
-    },
-    onChangeContactShow(){
-      this.changeInf.phone = this.memInf.phone;
-      this.changeInf.email = this.memInf.email;
-      this.changeInf.wechat_id = this.memInf.wechat_id;
-      this.changeInf.originPass = '';
-      this.setContactShow = true;
-    },
-    changeContactPre(){
-      if(this.changeInf.originPass === ''){
-        showFailToast('Password cannot be empty');
-        return;
-      }
-      if(this.changeInf.phone === ''){
-        showFailToast('The phone number cannot be empty.');
-        return;
-      }
-      if(this.changeInf.wechat_id === ''){
-        showFailToast('WeChat ID can\'t be empty');
-        return;
-      }
-      this.onChangeContactClick();
-    },
-    onChangeContactClick(){
-      this.loading = true;
-      this.isChangeContactVerifyShow = false;
-      this.isChangePassVerifyShow = false;
-      const token = Cookies.get('token');
-      this.$http.post(`/user/contact?token=${token}&origin_pass=${encodeURIComponent(this.changeInf.originPass)}&email=${encodeURIComponent(this.changeInf.email)}&phone=${encodeURIComponent(this.changeInf.phone)}&wechat_id=${encodeURIComponent(this.changeInf.wechat_id)}`)
-          .then(response =>{
-            this.loading = false;
-            if(response.data.status <= 0){
-              showFailToast('Account Abnormal');
-            }
-            if(response.data.status === 1){
-              showFailToast('Incorrect password, authentication failed');
-            }
-            if(response.data.status === 2){
-              sshowFailToast('Database abnormality');
-            }
-            if(response.data.status === 3){
-              showSuccessToast('Contact Updates Successful');
-              this.memInf.wechat_id = this.changeInf.wechat_id;
-              this.memInf.phone = this.changeInf.phone;
-              this.memInf.email = this.changeInf.email;
-              this.setContactShow = false;
-            }
-          })
-          .catch(error =>{
-            this.loading = false;
-
-            showFailToast('Internet Error ');
-          });
-    },
-    close(){
-      this.isChangeContactVerifyShow = false;
-      this.isChangePassVerifyShow = false;
-    },
-    getByteLength(str) {
-      let len = 0;
-      for (let i = 0; i < str.length; i++) {
-        const code = str.charCodeAt(i);
-        if (code >= 0 && code <= 128) {
-          len += 1;
-        } else {
-          len += 2;
-        }
-      }
-      return len;
-    }
+async function initialize() {
+  try {
+    const { data } = await axios.post('/user/verify', new URLSearchParams({ token: Cookies.get('token') }));
+    if (!data.data) throw new Error('会话已失效，请重新登录。');
+    account.value = data.data;
+    const { phone, email, wechat_id } = data.data;
+    Object.assign(contact, { phone: phone || '', email: email || '', wechat_id: wechat_id || '' });
+  } catch (failure) {
+    error.value = failure.response ? '暂时无法加载账号资料。' : failure.message;
   }
 }
+
+async function run(operation) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = '';
+  notice.value = '';
+  try {
+    await operation();
+  } catch (failure) {
+    error.value = failure.response?.data?.detail || failure.message;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function update(path, fields, invalidMessage) {
+  const { data } = await axios.post(path, new URLSearchParams({ ...fields, token: Cookies.get('token') }));
+  if (data.status === 1) throw new Error('当前密码有误。');
+  if (data.status !== 3) throw new Error(invalidMessage);
+}
+
+function changePassword() {
+  return run(async () => {
+    if (password.new !== password.confirm) throw new Error('两次输入的新密码不一致。');
+    await update('/user/password', { origin_pass: password.current, new_pass: password.new }, '请检查新密码格式，或重新登录后再试。');
+    Cookies.remove('token');
+    await router.replace('/login');
+  });
+}
+
+function saveContact() {
+  return run(async () => {
+    await update('/user/contact', contact, '请检查联系方式，或重新登录后再试。');
+    contact.origin_pass = '';
+    notice.value = '联系方式已保存。';
+  });
+}
+
+function unlinkWechat() {
+  return run(async () => {
+    await axios.post('/wechat/unlink', { token: Cookies.get('token'), password: wechatPassword.value });
+    wechatPassword.value = '';
+    notice.value = '微信绑定已解除。';
+  });
+}
+
+initialize();
+axios.get('/wechat/options').then(({ data }) => { wechat.value = data; }).catch(() => {});
 </script>
 
-<style scoped lang="scss">
-.device-card {
-  display: flex;
-  align-items: center;
-  border: 1px solid #ccc;
-  border-radius: 10px;
-  padding: 16px;
-  width: 80%;
-  margin-left: auto;
-  margin-right: auto;
-  margin-top: 15pt;
-  max-width: 350px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.device-icon {
-  flex-shrink: 0;
-  margin-right: 16px;
-  width: 88px;
-  height: 88px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-image: url('~@/assets/equipment.png');
-  background-size: contain;
-  background-repeat: no-repeat;
-}
-
-.device-info {
-  flex-grow: 1;
-  text-align: center;
-}
-
-.device-name {
-  font-size: 16px;
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.device-id {
-  color: #666;
-  margin-bottom: 12px;
-}
-
-.delete-button {
-  background-color: #ff4d4f;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.delete-button:hover {
-  background-color: #ff1a1c;
-}
+<style scoped>
+summary { padding: 6px 0; font-weight: 650; cursor: pointer; }
+details form { margin-top: 12px; }
 </style>

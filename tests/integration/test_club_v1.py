@@ -186,10 +186,14 @@ def test_mock_wechat_expiry_and_first_registration(club, mock_wechat):
     }).json()
     payload = {"username": "test-new", "password": PASSWORD, "name": "虚构测试", "email": "new@example.test",
                "invite_code": invite["code"], "tennis_level": 3.5}
-    assert client.post("/api/wechat/register", json=payload).json()["status"] == -1
-    assert login(client, "test-new") is None
+    result = client.post("/api/wechat/register", json=payload).json()
+    assert result["status"] == 2
+    profile = client.get("/api/club/me", headers={"X-Club-Token": result["data"]}).json()
+    assert (profile["membership"], profile["role"]) == ("active", "member")
+    assert login(client, "test-new")
     with engine.connect() as conn:
-        assert conn.exec_driver_sql("select state from users where username='test-new'").scalar_one() == -1
+        assert conn.exec_driver_sql("select state from users where username='test-new'").scalar_one() == 2
+        assert conn.exec_driver_sql("select uses from club_invites where id=?", (invite["id"],)).scalar_one() == 1
 
 
 def published_fixture(client, clock, admin):

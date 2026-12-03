@@ -35,7 +35,6 @@ def admin_login(page):
     login(page, "admin", ADMIN_PASSWORD, "/admin/login")
     expect(page.get_by_role("heading", name="俱乐部维护")).to_be_visible()
     expect(page.get_by_role("heading", name="待审核会员")).to_be_visible()
-    return next(cookie["value"] for cookie in page.context.cookies() if cookie["name"] == "admin_token")
 
 
 def create_venue(page):
@@ -56,21 +55,17 @@ def create_venue(page):
     expect(card.get_by_text("测试硬地", exact=False)).to_be_visible()
 
 
-def seed_members(client, token, invite):
+def seed_members(client, invite):
     for index in range(5):
         username = f"e2e-player-{index}-{RUN}"
         data = {"username": username, "name": f"虚构球友 {index} {RUN}", "password": MEMBER_PASSWORD,
                 "tennis_level": 3.5, "district": "测试区", "invite_code": invite}
-        request(client, "POST", "/api/club/apply", data=data)
-    rows = request(client, "GET", "/admin/api/club/members?membership=pending", token)["items"]
-    for row in rows:
-        if row["username"].startswith("e2e-player-") and row["username"].endswith(RUN):
-            request(client, "POST", f"/admin/api/club/members/{row['id']}/membership", token, {"action": "approve"})
+        assert request(client, "POST", "/api/club/apply", data=data)["membership"] == "active"
 
 
 def mobile_page(browser):
-    return browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
-                               device_scale_factor=2, timezone_id="Asia/Shanghai").new_page()
+    return browser.new_context(viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True,
+                               device_scale_factor=3, timezone_id="Asia/Shanghai").new_page()
 
 
 def verify_no_overflow(page):
@@ -81,37 +76,47 @@ def run():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         admin = browser.new_page(viewport={"width": 1280, "height": 900})
+        admin.on("dialog", lambda dialog: dialog.accept())
         owner = mobile_page(browser)
         pages = (admin, owner)
         try:
-            admin_token = admin_login(admin)
+            admin_login(admin)
+            admin.goto(BASE + "/admin/main/action/create", wait_until="networkidle")
+            expect(admin).to_have_url(BASE + "/admin/main/club")
+            expect(admin.get_by_text("历史总览", exact=True)).to_have_count(0)
             create_venue(admin)
             now = datetime.now(TZ)
-            invite = request(admin.request, "POST", "/admin/api/club/invites", admin_token, {
-                "expires": (now + timedelta(days=1)).isoformat(), "max_uses": 10,
-            })["code"]
-            seed_members(admin.request, admin_token, invite)
+            admin.get_by_role("button", name="邀请码", exact=True).click()
+            admin.get_by_label("有效期（北京时间）").fill((now + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
+            admin.get_by_label("可用次数").fill("10")
+            admin.get_by_role("button", name="签发邀请码", exact=True).click()
+            code = admin.get_by_label("新邀请码", exact=True)
+            expect(code).to_have_value(re.compile(r"\S+"))
+            invite = code.input_value()
+            admin.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            admin.get_by_role("button", name="复制邀请码").click()
+            expect(admin.get_by_text("邀请码已复制。", exact=True)).to_be_visible()
+            assert admin.evaluate("navigator.clipboard.readText()") == invite
+            seed_members(admin.request, invite)
             username = "e2e-owner-" + RUN
             owner.goto(BASE + "/register", wait_until="networkidle")
             for field, value in (("账号", username), ("密码", MEMBER_PASSWORD), ("昵称", "虚构发起人 " + RUN), ("邀请码", invite)):
                 owner.get_by_label(field, exact=True).fill(value)
             owner.get_by_label("自评水平").select_option("3.5")
-            owner.get_by_role("button", name="提交申请").click()
-            expect(owner.get_by_text("入会申请已提交", exact=False)).to_be_visible()
-            login(owner, username)
-            expect(owner.get_by_text("会员状态：待审核")).to_be_visible()
-            owner.goto(BASE + "/main/venues")
-            expect(owner).to_have_url(BASE + "/main/mine")
-            pending = next(cookie["value"] for cookie in owner.context.cookies() if cookie["name"] == "token")
-            assert owner.request.get(BASE + "/api/club/venues", headers={"X-Club-Token": pending}).status == 403
-            admin.get_by_role("button", name="会员管理", exact=True).click()
-            admin.get_by_label("搜索会员").fill(username)
-            admin.get_by_role("button", name="查询").click()
-            admin.get_by_role("button", name="通过申请").click()
-            expect(admin.get_by_text("会员状态已更新。")).to_be_visible()
-
+            owner.get_by_role("button", name="注册会员").click()
+            expect(owner.get_by_text("注册成功，你已成为普通会员。", exact=True)).to_be_visible()
+            owner.get_by_role("link", name="立即登录").click()
+            admin.get_by_role("button", name="刷新状态").click()
+            expect(admin.get_by_text("剩余 4 / 10 次", exact=False)).to_be_visible()
+            admin.get_by_role("button", name="停用邀请码").click()
+            expect(admin.get_by_text("暂无邀请码。", exact=True)).to_be_visible()
             login(owner, username)
             expect(owner.get_by_role("heading", name="球局", exact=True)).to_be_visible()
+            date_field = owner.get_by_label("日期", exact=True)
+            district_field = owner.get_by_label("区域", exact=True)
+            assert date_field.bounding_box()["x"] + date_field.bounding_box()["width"] < district_field.bounding_box()["x"]
+            owner.get_by_role("button", name="更多筛选").click()
+            expect(owner.get_by_role("combobox", name="球局类型", exact=True)).to_be_visible()
             tab = owner.get_by_role("navigation", name="会员导航")
             expect(tab.get_by_role("link")).to_have_text(["球局", "场馆", "发起", "我的"])
             verify_no_overflow(owner)
@@ -185,6 +190,16 @@ def run():
             participants[3].get_by_role("button", name="查看球局").first.click()
             expect(participants[3]).to_have_url(share_url)
             expect(participants[3].get_by_text("已取消", exact=True)).to_be_visible()
+            owner.goto(BASE + "/main/records", wait_until="networkidle")
+            expect(owner).to_have_url(BASE + "/main/mine")
+            expect(owner.get_by_text("历史功能", exact=True)).to_have_count(0)
+            owner.get_by_role("link", name="账号设置").click()
+            expect(owner.get_by_role("heading", name="账号设置")).to_be_visible()
+            owner.get_by_text("修改联系方式", exact=True).click()
+            owner.get_by_label("当前密码", exact=True).filter(visible=True).fill(MEMBER_PASSWORD)
+            owner.get_by_label("找回邮箱").fill("member@example.test")
+            owner.get_by_role("button", name="保存联系方式").click()
+            expect(owner.get_by_text("联系方式已保存。", exact=True)).to_be_visible()
             print("Mobile and admin browser acceptance passed: enrollment, venue prefill, 1/4, deep-link login, FIFO, edits, cancellation and notifications")
         except Exception:
             directory = os.environ.get("CZTC_E2E_SCREENSHOTS")

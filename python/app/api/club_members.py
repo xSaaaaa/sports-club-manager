@@ -106,17 +106,19 @@ def apply(data: Application, request: Request):
             if prior:
                 uid = prior["id"]
                 exec_one(conn, """
-                    UPDATE users SET state=-1,name=:name,email=:email,tennis_level=:tennis_level,district=:district
+                    UPDATE users SET platform_role='member',name=:name,email=:email,
+                                     tennis_level=:tennis_level,district=:district
                     WHERE id=:id
                 """, {**values, "id": uid})
+                apply_membership_change(conn, uid, 2)
             else:
                 exec_one(conn, """
-                    INSERT INTO users(username,password,name,email,tennis_level,district,student_id,state)
-                    VALUES (:username,:password,:name,:email,:tennis_level,:district,:member,-1)
+                    INSERT INTO users(username,password,name,email,tennis_level,district,student_id,state,platform_role)
+                    VALUES (:username,:password,:name,:email,:tennis_level,:district,:member,2,'member')
                 """, values)
                 uid = fetch_one(conn, "SELECT last_insert_rowid() AS id")["id"]
-            audit(conn, uid, "application_submitted", uid, {})
-            return {"membership": "pending"}
+            audit(conn, uid, "invite_enrolled", uid, {"reapplied": bool(prior)})
+            return {"membership": "active"}
     raise HTTPException(*error)
 
 
@@ -162,13 +164,28 @@ class Invite(BaseModel):
     max_uses: int = Field(ge=1, le=300)
 
 
+@admin_router.get("/invites")
+def current_invite(token: ClubToken):
+    with tx() as conn:
+        administrator(conn, token)
+        invite = fetch_one(conn, """
+            SELECT id,expires,max_uses,uses FROM club_invites WHERE active=1 ORDER BY id DESC LIMIT 1
+        """)
+        if invite:
+            expires = local_datetime(invite["expires"])
+            invite["expires"] = expires.isoformat(timespec="seconds") + "+08:00"
+            invite["remaining"] = invite["max_uses"] - invite["uses"]
+            invite["status"] = "expired" if expires <= club_now() else "active" if invite["remaining"] else "exhausted"
+        return {"invite": invite}
+
+
 @admin_router.post("/invites")
 def rotate_invite(data: Invite, token: ClubToken):
-    expires = local_datetime(data.expires)
-    if not expires or expires <= club_now():
-        raise HTTPException(422, "邀请码有效期须晚于现在")
     with tx(write=True) as conn:
-        admin = administrator(conn, token, superadmin=True)
+        admin = administrator(conn, token)
+        expires = local_datetime(data.expires).replace(microsecond=0)
+        if expires <= club_now():
+            raise HTTPException(422, "邀请码有效期须晚于现在")
         code = token_urlsafe(18)
         exec_one(conn, "UPDATE club_invites SET active=0 WHERE active=1")
         exec_one(conn, "INSERT INTO club_invites(digest,expires,max_uses) VALUES (:digest,:expires,:uses)",
@@ -176,6 +193,15 @@ def rotate_invite(data: Invite, token: ClubToken):
         aid = fetch_one(conn, "SELECT last_insert_rowid() AS id")["id"]
         audit(conn, admin["id"], "invite_rotated", aid, {"max_uses": data.max_uses, "expires": expires.isoformat()})
         return {"code": code, "id": aid}
+
+
+@admin_router.delete("/invites/{invite_id}")
+def revoke_invite(invite_id: int, token: ClubToken):
+    with tx(write=True) as conn:
+        admin = administrator(conn, token)
+        if exec_one(conn, "UPDATE club_invites SET active=0 WHERE id=:id AND active=1", {"id": invite_id}):
+            audit(conn, admin["id"], "invite_revoked", invite_id, {})
+        return {"ok": True}
 
 
 @admin_router.get("/members")
