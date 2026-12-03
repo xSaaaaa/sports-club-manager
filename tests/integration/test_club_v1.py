@@ -178,7 +178,14 @@ def test_mock_wechat_expiry_and_first_registration(club, mock_wechat):
     assert callback(client, state).headers["location"] == "/wechat?error=1"
     state, _ = authorize(client)
     callback(client, state)
-    payload = {"username": "test-new", "password": PASSWORD, "name": "虚构测试", "email": "new@example.test"}
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE users SET platform_role='superadmin' WHERE username='test-admin'")
+    admin = login(client, "test-admin", admin=True)
+    invite = client.post("/admin/api/club/invites", headers={"X-Club-Token": admin}, json={
+        "expires": (datetime.now() + timedelta(days=2)).isoformat(), "max_uses": 1,
+    }).json()
+    payload = {"username": "test-new", "password": PASSWORD, "name": "虚构测试", "email": "new@example.test",
+               "invite_code": invite["code"], "tennis_level": 3.5}
     assert client.post("/api/wechat/register", json=payload).json()["status"] == -1
     assert login(client, "test-new") is None
     with engine.connect() as conn:

@@ -69,12 +69,13 @@ def _init_sqlite_schema() -> None:
         )
         if encoded:
             conn.execute(text(
-                "INSERT INTO users(username,password,name,state) VALUES ('admin',:pwd,'管理员',4) "
+                "INSERT INTO users(username,password,name,state,platform_role) VALUES ('admin',:pwd,'管理员',4,'superadmin') "
                 "ON CONFLICT(username) DO UPDATE SET password=excluded.password "
                 "WHERE users.password='' AND users.state=4"
             ), {"pwd": encoded})
         if settings.production and not conn.exec_driver_sql(
-            "SELECT 1 FROM users WHERE state=4 AND password LIKE 'scrypt$%' LIMIT 1"
+            "SELECT 1 FROM users WHERE state IN (2,3,4) AND platform_role IN ('admin','superadmin') "
+            "AND password LIKE 'scrypt$%' LIMIT 1"
         ).first():
             raise RuntimeError("Initialize a strong administrator password before starting production")
 
@@ -93,6 +94,9 @@ def migrate_tennis(conn: Connection) -> None:
     if "checkin_opened" not in columns:
         add_checkin_opened(conn)
     add_booking_constraints(conn)
+    from .member_events_migration import migrate_member_events
+
+    migrate_member_events(conn)
 
 
 @contextmanager

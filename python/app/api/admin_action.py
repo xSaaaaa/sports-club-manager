@@ -140,7 +140,7 @@ def delete_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(-2, "Login Error")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(-1, "Action Not Exist")
 
         if int(action["state"]) != 1:
@@ -178,6 +178,8 @@ def update_action(
         if not action1:
             return vo(-1, "Action Not Exist")
 
+        if action1.get("venue_id"):
+            return vo(0, "请从球局治理处理会员发起的球局")
         state = int(action1.get("state") or 0)
         if state > 1:
             if (
@@ -243,7 +245,7 @@ def release_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(-2, "Login Error")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(-1, "No Action")
 
         times = event_times(action)
@@ -268,7 +270,7 @@ def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(-2, "Login Error")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(-1, "No Action")
 
         if int(action.get("state") or 0) != 2:
@@ -287,7 +289,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
             return vo(-2, "Login Error")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not action:
+        if not action or action.get("venue_id"):
             return vo(-1, "No Action")
 
         if action["state"] not in (2, 3, 4):
@@ -318,7 +320,7 @@ def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str =
             return vo(0, "Signed")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
-        if action and int(action.get("state") or 0) < 4:
+        if not action or action.get("venue_id") or action["state"] not in (4, 5):
             return vo(1, "Action State Error")
 
         exec_one(conn, "update records set state=:s where id=:rid", {"s": 1, "rid": record_id})

@@ -4,10 +4,12 @@ from fastapi import APIRouter, Query
 
 from ..attendance import COUNT_ABSENCES
 from ..bookings import apply_membership_change
+from ..club import audit, notify
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..utils import EMAIL_PATTERN, hash_password, PASSWORD_PATTERN
-from .common import replace_password, token_verify_admin
+from ..settings import settings
+from .common import replace_password, staff_admin, token_verify_admin
 
 router = APIRouter(prefix="/admin/api/member", tags=["admin-member"])
 
@@ -156,6 +158,8 @@ def update_user_inf(
         user = fetch_one(conn, "select * from users where ID=:id", {"id": id})
         if not user:
             return vo(1, "User Not Exist")
+        if state == 4 or staff_admin(user) or user.get("platform_role") in ("admin", "superadmin"):
+            return vo(-1, "请在俱乐部维护中管理平台权限")
 
         # state transitions logic
         if int(user.get("state") or 0) == 3 and int(state) != 3:
@@ -166,6 +170,10 @@ def update_user_inf(
 
         if int(user["state"]) != state:
             apply_membership_change(conn, id, state)
+            if settings.is_sqlite:
+                audit(conn, admin["id"], "membership_changed", id, {"from": user["state"], "to": state})
+                if user["state"] == -1 and state in (2, 3):
+                    notify(conn, id, "approve", "入会申请已通过。")
             if state == 3:
                 finished = fetch_one(conn, "select count(*) as c from actions where staff_user_id=:uid and state=5", {"uid": id})
                 exec_one(conn, "update users set unsigned_num=:num where ID=:uid", {"num": finished["c"], "uid": id})
@@ -215,8 +223,12 @@ def update_user_password(token: str = Query(""), user_id: int = Query(...), pass
         user = fetch_one(conn, "select * from users where ID=:id", {"id": user_id})
         if not user:
             return vo(0, "User Not Exist")
+        if staff_admin(user) or user.get("platform_role") in ("admin", "superadmin"):
+            return vo(-1, "无法重置管理员的密码")
 
         replace_password(conn, user_id, encoded)
+        if settings.is_sqlite:
+            audit(conn, admin["id"], "password_reset", user_id, {})
         return vo(1, "Successfully")
 
 
@@ -233,6 +245,14 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
         user = fetch_one(conn, "select * from users where ID=:id", {"id": user_id})
         if not user:
             return vo(0, "User Not Exist")
+        if staff_admin(user) or user.get("platform_role") in ("admin", "superadmin"):
+            return vo(-1, "无法删除管理员")
+        if settings.is_sqlite and user["state"] in (-1, -3):
+            if user["state"] == -1:
+                apply_membership_change(conn, user_id, -3)
+                audit(conn, admin["id"], "membership_changed", user_id, {"from": -1, "to": -3})
+                notify(conn, user_id, "reject", "入会申请未通过，可使用新邀请码重新申请。")
+            return vo(2, "审核拒绝已保存")
 
         if int(user.get("state") or 0) == 3:
             in_charge = fetch_one(conn, "select count(*) as c from actions where staff_user_id=:uid and state != 5", {"uid": user_id})
@@ -253,13 +273,15 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
             exec_one(conn, f"delete from {table} where user_id=:id", params)
         exec_one(conn, "delete from transfer where send_user_id=:id or receive_user_id=:id", params)
         exec_one(conn, "delete from users where ID=:id", params)
+        if settings.is_sqlite:
+            audit(conn, admin["id"], "member_deleted", user_id, {})
         return vo(2, "Successfully")
 
 
 @router.post("/passUser")
 def pass_user(token: str = Query(""), user_id: int = Query(...)):
     with tx(write=True) as conn:
-        ok, _admin = token_verify_admin(conn, token)
+        ok, admin = token_verify_admin(conn, token)
         if ok <= 0:
             return vo(-2, "Login Error")
 
@@ -268,6 +290,9 @@ def pass_user(token: str = Query(""), user_id: int = Query(...)):
             return vo(0, "User Not Exist")
 
         apply_membership_change(conn, user_id, 2)
+        if settings.is_sqlite:
+            audit(conn, admin["id"], "membership_changed", user_id, {"from": -1, "to": 2})
+            notify(conn, user_id, "approve", "入会申请已通过。")
         return vo(1, "Successfully")
 
 

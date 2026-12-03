@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from ..bookings import remove_transfer, remove_wait
 from ..history import archive_row
+from ..member_events import conflicts
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import club_now, transfer_open
@@ -106,6 +107,8 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
         if not transfer_open(action, club_now()) or record["user_id"] != transfer["send_user_id"]:
             return vo(0, "Not Match")
+        if conflicts(conn, user["id"], action, only_member_events=True):
+            return vo(0, "与已报名的自主球局时间重叠")
         if not fetch_one(conn, "select 1 from users where ID=:uid and state in (1,2)", {"uid": record["user_id"]}):
             return vo(0, "Not Match")
         in_action = fetch_one(

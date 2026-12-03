@@ -72,7 +72,7 @@ def integration_client(tmp_path, monkeypatch):
     return TestClient(app_main.app)
 
 
-def test_register_duplicate_then_reject(integration_client):
+def test_legacy_registration_cannot_bypass_invite(integration_client):
     params = {
         "username": "u100",
         "password": "Aa1$aaaa",
@@ -86,11 +86,7 @@ def test_register_duplicate_then_reject(integration_client):
 
     r1 = integration_client.post("/api/user/register", params=params)
     assert r1.status_code == 200
-    assert r1.json()["status"] == 0
-
-    r2 = integration_client.post("/api/user/register", params=params)
-    assert r2.status_code == 200
-    assert r2.json()["status"] == -1
+    assert r1.json()["status"] == -1
 
 
 def test_verify_with_valid_token(integration_client):

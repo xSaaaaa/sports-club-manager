@@ -12,7 +12,11 @@ from .api import (
     admin_action,
     admin_member,
     admin_user,
+    club_governance,
+    club_members,
+    club_venues,
     find,
+    member_events,
     staff,
     transfer,
     user,
@@ -46,6 +50,14 @@ app.include_router(admin_action.router)
 
 
 app.include_router(wechat.router)
+
+if settings.is_sqlite:
+    app.include_router(club_members.router)
+    app.include_router(club_members.admin_router)
+    app.include_router(member_events.router)
+    app.include_router(club_venues.router)
+    app.include_router(club_venues.admin_router)
+    app.include_router(club_governance.router)
 
 
 @app.exception_handler(RequestValidationError)

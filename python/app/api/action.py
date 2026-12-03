@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from ..bookings import fill_waiting_seats, release_booking
 from ..db import exec_one, fetch_all, fetch_one, tx
+from ..member_events import conflicts
 from ..response import vo
 from ..schedule import booking_open, club_now, effective_state
 from .common import token_verify_member
@@ -54,7 +55,7 @@ def query_actions(token: str = Query("")):
             where a.state = 2 order by a.open_time, a.ID
         """)
         now = club_now()
-        return vo(1, [_action_to_dict(r) for r in rows if booking_open(r, now)])
+        return vo(1, [_action_to_dict(r) for r in rows if not r.get("venue_id") and booking_open(r, now)])
 
 
 @router.post("/queryRecord")
@@ -65,6 +66,7 @@ def query_records(token: str = Query("")):
             return vo(status)
 
         rows = fetch_all(conn, "select * from record_view where account_id = :uid order by ID DESC", {"uid": user["id"]})
+        rows = [row for row in rows if not row.pop("venue_id", None)]
         # record_view contains account_id but Java RecordView doesn't; keep compatibility by dropping it if present
         for r in rows:
             r.pop("account_id", None)
@@ -105,8 +107,10 @@ def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: b
             return vo(-1, "Identify Incorrect")
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": action_id})
-        if not booking_open(action, club_now()):
+        if not action or action.get("venue_id") or not booking_open(action, club_now()):
             return vo(0, "No action")
+        if conflicts(conn, user["id"], action, only_member_events=True):
+            return vo(0, "与已报名的自主球局时间重叠")
 
         now_count = fill_waiting_seats(conn, action)
         in_action = fetch_one(
@@ -150,7 +154,7 @@ def cancel_action(token: str = Query(""), record_id: int = Query(...)):
 
         action = fetch_one(conn, "select * from actions where ID=:id", {"id": record["action_id"]})
         now = club_now()
-        if record["state"] != 0 or not booking_open(action, now):
+        if not action or action.get("venue_id") or record["state"] != 0 or not booking_open(action, now):
             return vo(0, "Can not Cancel!")
 
         if int(record.get("user_id") or 0) != int(user["id"]):

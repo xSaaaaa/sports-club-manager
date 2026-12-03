@@ -95,7 +95,8 @@ SCHEMA_DDL = [
     """,
     """
     CREATE VIEW user_view AS
-    SELECT id, username, name, phone, state, wechat_id, email, student_id, card_id, unsigned_num
+    SELECT id, username, name, phone, state, wechat_id, email, student_id, card_id, unsigned_num,
+           platform_role, tennis_level, district
     FROM users
     """,
     """
@@ -108,6 +109,7 @@ SCHEMA_DDL = [
         r.user_id AS account_id,
         u.student_id AS account_student_id,
         a.title AS action_title,
+        a.venue_id,
         a.place AS action_place,
         a.date AS action_date,
         a.time_range AS action_time_range,
@@ -130,6 +132,7 @@ SCHEMA_DDL = [
     CREATE VIEW staff_action_view AS
     SELECT
         a.id,
+        a.venue_id,
         a.title AS action_title,
         a.date AS action_date,
         a.time_range AS action_time_range,

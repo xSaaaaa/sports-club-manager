@@ -5,11 +5,11 @@ from datetime import datetime, timedelta
 from sqlalchemy.engine import Connection
 
 from ..db import exec_one, fetch_one, sql_binary, tx
+from ..settings import settings
 from ..utils import EMAIL_PATTERN, password_matches, hash_password, parse_maybe_datetime, new_token
 
 
-def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]:
-    # Returns (status, user_view)
+def session_user(conn: Connection, token: str) -> tuple[int, dict | None]:
     if not token:
         return -1, None
 
@@ -27,34 +27,32 @@ def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]
         return 0, None
 
     user = fetch_one(conn, "select * from user_view where ID=:user_id", {"user_id": token_row["user_id"]})
-    if not user or user.get("state") not in (1, 2, 3):
-        return 0, None
+    return (1, user) if user else (0, None)
 
-    return 1, user
+
+def active_member(user: dict) -> bool:
+    return user["state"] in (2, 3) or (user["state"] == 4 and bool(user.get("platform_role")))
+
+
+def staff_admin(user: dict) -> bool:
+    return user["state"] in (2, 3, 4) and (
+        user.get("platform_role") in ("admin", "superadmin")
+        or (user["state"] == 4 and user.get("platform_role") is None)
+    )
+
+
+def token_verify_member(conn: Connection, token: str) -> tuple[int, dict | None]:
+    status, user = session_user(conn, token)
+    if user and not (active_member(user) or user["state"] == 1):
+        return 0, None
+    return status, user
 
 
 def token_verify_admin(conn: Connection, token: str) -> tuple[int, dict | None]:
-    if not token:
-        return -1, None
-
-    exists = fetch_one(conn, "select count(*) as c from tokens where tokens.token=:token", {"token": token})
-    if not exists or int(exists["c"]) == 0:
-        return -1, None
-
-    token_row = fetch_one(conn, "select * from tokens where tokens.token=:token", {"token": token})
-    if not token_row:
-        return -1, None
-
-    expires = parse_maybe_datetime(token_row.get("out_time"))
-    if not expires or expires <= datetime.now(expires.tzinfo):
-        exec_one(conn, "delete from tokens where token=:token", {"token": token})
+    status, user = session_user(conn, token)
+    if user and not staff_admin(user):
         return 0, None
-
-    user = fetch_one(conn, "select * from user_view where ID=:user_id", {"user_id": token_row["user_id"]})
-    if not user or int(user.get("state") or 0) != 4:
-        return 0, None
-
-    return 1, user
+    return status, user
 
 
 def issue_session(conn: Connection, uid: int) -> str:
@@ -65,8 +63,9 @@ def issue_session(conn: Connection, uid: int) -> str:
     return token
 
 
-def login_common(username: str, password: str, *, admin: bool) -> tuple[int, str | None]:
-    lookup = f"select id, username, password, state from users where {sql_binary('username')}=:username"
+def login_common(username: str, password: str, *, admin: bool, application=False) -> tuple[int, str | None]:
+    role_column = ", platform_role" if settings.is_sqlite else ""
+    lookup = f"select id, username, password, state{role_column} from users where {sql_binary('username')}=:username"
     params = {"username": username}
     with tx() as conn:
         user = fetch_one(conn, lookup, params)
@@ -74,9 +73,9 @@ def login_common(username: str, password: str, *, admin: bool) -> tuple[int, str
         return -2, None
 
     state = int(user.get("state") or 0)
-    if admin and state != 4:
+    if admin and not staff_admin(user):
         return -1, None
-    if not admin and state not in (1, 2, 3):
+    if not admin and not (active_member(user) or state == 1 or (application and state in (-3, -1, 0))):
         return state, None
 
     old = user["password"]
@@ -88,7 +87,7 @@ def login_common(username: str, password: str, *, admin: bool) -> tuple[int, str
             return -2, None
         if upgraded:
             exec_one(conn, "update users set password=:pwd where ID=:uid", {"pwd": upgraded, "uid": user["id"]})
-        return (0 if admin else state), issue_session(conn, user["id"])
+        return (0 if admin else 2 if state == 4 else state), issue_session(conn, user["id"])
 
 
 def revoke_credentials(conn: Connection, uid: int) -> None:
