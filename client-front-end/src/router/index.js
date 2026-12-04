@@ -5,6 +5,7 @@ import { clubApi, eventReturn } from '@/clubApi';
 import RegisterView from '@/views/RegisterView.vue';
 import LoginView from "@/views/LoginView.vue";
 import LoginInbox from "@/views/LoginInbox.vue";
+import '@/wechatShare';
 
 const routes = [
   { path: "/wechat", component: () => import("@/views/WechatView.vue"), meta: { title: "微信登录 · 常网俱乐部" } },

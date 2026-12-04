@@ -26,7 +26,7 @@
       <button v-if="pregame && participating && !event.owner" @click="leave" class="club-cta danger" :disabled="busy">
         {{ event.my_confirmed ? '退出报名' : '退出候补' }}
       </button>
-      <button class="club-cta" @click="share">分享链接</button>
+      <button class="club-cta" @click="share">{{ inWeChat ? '分享球局' : '分享链接' }}</button>
       <button class="club-cta" @click="copy">复制链接</button>
     </div>
     <label v-if="!event.legacy && event.status === 'open' && !participating && full" class="club-inline">
@@ -95,10 +95,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import QrScanner from '@/components/QrScanner.vue';
 import { clubApi, money, requestKey, statuses, when } from '@/clubApi';
+import { eventShareData, inWeChat, setWeChatEventShare } from '@/wechatShare';
 
 const route = useRoute();
 const router = useRouter();
@@ -114,6 +115,7 @@ const deadline = ref('');
 const mode = ref('');
 const reportReason = ref('');
 const shareUrl = new URL('/main/events/' + route.params.id, location.origin).href;
+let wechatShare = Promise.resolve(false);
 const manualLink = ref(false);
 const code = ref('');
 const scanner = ref(false);
@@ -132,6 +134,14 @@ const fee = computed(() => {
     '预计 AA ¥' + (low === high ? money(low) : money(low) + '–' + money(high)) + '/人';
 });
 const pendingKeys = new Map();
+
+watch(() => [event.value?.title, event.value?.open_time, event.value?.close_time, event.value?.venue_name,
+  event.value?.format, event.value?.level_min, event.value?.level_max, route.fullPath], () => {
+  if (inWeChat && event.value && !event.value.legacy && String(event.value.id) === route.params.id) {
+    wechatShare = setWeChatEventShare(eventShareData(event.value, shareUrl));
+  }
+});
+onBeforeUnmount(() => setWeChatEventShare(null));
 
 async function load() {
   event.value = await clubApi(endpoint);
@@ -194,16 +204,27 @@ async function copy() {
     notice.value = '链接已复制，可发给俱乐部会员。';
   } catch {
     manualLink.value = true;
-    notice.value = '可长按链接复制，或使用微信右上角菜单分享。';
+    notice.value = '可长按链接复制。';
   }
 }
 async function share() {
+  if (inWeChat) {
+    const current = wechatShare;
+    notice.value = '正在准备微信分享…';
+    const ready = await current;
+    if (current === wechatShare) {
+      notice.value = ready ? '请点微信右上角「⋯」，选择发送给朋友或群聊。' :
+        '卡片暂不可用，可通过微信右上角转发链接，或点「复制链接」。';
+    }
+    return;
+  }
   if (!navigator.share) {
     await copy();
     return;
   }
   try {
-    await navigator.share({ title: '常网俱乐部 · 球局邀请', url: shareUrl });
+    const { title, desc } = eventShareData(event.value, shareUrl);
+    await navigator.share({ title, text: desc, url: shareUrl });
   } catch (failure) {
     if (failure.name !== 'AbortError') await copy();
   }

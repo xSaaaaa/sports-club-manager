@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from hashlib import sha256
+from hashlib import sha1, sha256
+from logging import getLogger
 from secrets import token_hex, token_urlsafe
-from time import time
+from threading import Lock
+from time import monotonic, time
 from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, Request as UpstreamRequest, build_opener
 import json
 
 from fastapi import APIRouter, HTTPException, Request
@@ -18,13 +20,14 @@ from ..settings import settings
 from ..utils import PASSWORD_PATTERN, hash_password, password_matches
 from .common import account_password, active_member, issue_session, token_verify_member
 from .club_members import consume_invite
-from ..club import Level, audit
+from ..club import ClubToken, Level, audit, member
 
 router = APIRouter(prefix="/api/wechat", tags=["wechat"])
 BROWSER_COOKIE = "cztc_oauth_browser"
 PENDING_COOKIE = "cztc_oauth_pending"
 COOKIE_PATH = "/api/wechat"
 FLOW_TTL = 600
+logger = getLogger(__name__)
 
 
 class Enrollment(BaseModel):
@@ -42,20 +45,31 @@ class Unlink(BaseModel):
     password: str = Field(max_length=128)
 
 
+class ShareSignature(BaseModel):
+    url: str = Field(min_length=1, max_length=4096)
+
+
 def digest(value: str) -> str:
     return sha256(value.encode()).hexdigest()
 
 
-def provider(channel: str) -> tuple[str, str] | None:
+def https_origin() -> str | None:
     try:
         origin = urlsplit(settings.public_origin)
     except ValueError:
         return None
     if origin.scheme != "https" or not origin.hostname or origin.path or origin.query or origin.fragment or origin.username or origin.password:
         return None
+    return settings.public_origin
+
+
+def provider(channel: str) -> tuple[str, str] | None:
+    if not https_origin():
+        return None
     if channel == "website" and settings.wechat_web_app_id and settings.wechat_web_secret:
         return settings.wechat_web_app_id, settings.wechat_web_secret
-    if channel == "official" and settings.wechat_oa_app_id and settings.wechat_oa_secret:
+    if (channel == "official" and settings.wechat_oa_login_enabled
+            and settings.wechat_oa_app_id and settings.wechat_oa_secret):
         return settings.wechat_oa_app_id, settings.wechat_oa_secret
     return None
 
@@ -72,6 +86,93 @@ def browser_channel(request: Request) -> str:
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class WeChatAPIError(ValueError):
+    def __init__(self, code: int):
+        self.code = code
+
+
+def share_credential(path: str, key: str, payload: dict | None = None) -> tuple[str, int]:
+    body = None if payload is None else json.dumps(payload).encode()
+    request = UpstreamRequest("https://api.weixin.qq.com" + path, data=body,
+                              headers={"Content-Type": "application/json"})
+    with build_opener(NoRedirect).open(request, timeout=4) as response:
+        result = json.loads(response.read(16384))
+    if not isinstance(result, dict):
+        raise ValueError("Invalid WeChat response")
+    code = result.get("errcode")
+    if code:
+        raise WeChatAPIError(code if isinstance(code, int) else -1)
+    value, expires = result.get(key), result.get("expires_in")
+    if not isinstance(value, str) or not value or not isinstance(expires, int) or expires <= 0:
+        raise ValueError("Invalid WeChat credential")
+    return value, expires
+
+
+class ShareTicketCache:
+    def __init__(self):
+        self.lock = Lock()
+        self.token = ("", 0.0)
+        self.ticket = ("", 0.0)
+        self.retry_after = 0.0
+
+    def get(self) -> str | None:
+        with self.lock:
+            now = monotonic()
+            if self.ticket[1] > now:
+                return self.ticket[0]
+            if self.retry_after > now:
+                return None
+            stage = "token"
+            try:
+                if self.token[1] <= now:
+                    value, expires = share_credential("/cgi-bin/stable_token", "access_token", {
+                        "grant_type": "client_credential", "appid": settings.wechat_oa_app_id,
+                        "secret": settings.wechat_oa_secret, "force_refresh": False,
+                    })
+                    self.token = (value, monotonic() + expires - min(120, expires // 10))
+                stage = "ticket"
+                query = urlencode({"access_token": self.token[0], "type": "jsapi"})
+                value, expires = share_credential("/cgi-bin/ticket/getticket?" + query, "ticket")
+                self.ticket = (value, monotonic() + expires - min(120, expires // 10))
+                return value
+            except (OSError, ValueError) as error:
+                self.retry_after = monotonic() + 15
+                code = error.code if isinstance(error, WeChatAPIError) else None
+                if stage == "ticket" and code in (40001, 40014, 42001):
+                    self.token = ("", 0.0)
+                logger.warning("WeChat sharing %s unavailable (%s, errcode=%s)", stage, type(error).__name__, code)
+                return None
+
+
+share_tickets = ShareTicketCache()
+
+
+@router.post("/js-sdk")
+def js_sdk(data: ShareSignature, request: Request, token: ClubToken):
+    with tx() as conn:
+        member(conn, token)
+    if not (settings.wechat_share_enabled and settings.wechat_oa_app_id and settings.wechat_oa_secret):
+        return {"enabled": False}
+    origin = https_origin()
+    url = data.url.split("#", 1)[0]
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        raise HTTPException(400, "签名页面地址无效") from None
+    if (not origin or request.headers.get("origin") != origin or not url.startswith(origin + "/")
+            or f"{parsed.scheme}://{parsed.netloc}" != origin
+            or any(ord(char) <= 32 or ord(char) == 127 or char == "\\" for char in url)
+            or parsed.path.startswith(("/api/", "/admin/", "/share-probe/")) or parsed.path == "/admin"):
+        raise HTTPException(400, "签名页面地址无效")
+    ticket = share_tickets.get()
+    if not ticket:
+        raise HTTPException(503, "微信分享暂时不可用")
+    timestamp, nonce = int(time()), token_urlsafe(16)
+    value = f"jsapi_ticket={ticket}&noncestr={nonce}&timestamp={timestamp}&url={url}"
+    return {"enabled": True, "appId": settings.wechat_oa_app_id, "nonceStr": nonce,
+            "timestamp": timestamp, "signature": sha1(value.encode()).hexdigest()}
 
 
 def exchange_code(app_id: str, secret: str, code: str) -> tuple[str, str | None]:

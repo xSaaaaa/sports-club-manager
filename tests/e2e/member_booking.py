@@ -18,7 +18,9 @@ TZ = timezone(timedelta(hours=8))
 
 
 def request(client, method, path, token=None, data=None):
-    headers = {"X-Club-Token": token} if token else {}
+    headers = {"Idempotency-Key": str(uuid4())}
+    if token:
+        headers["X-Club-Token"] = token
     response = client.fetch(BASE + path, method=method, headers=headers, data=data)
     assert response.ok, (response.status, response.text())
     return response.json()
@@ -70,6 +72,76 @@ def mobile_page(browser):
 
 def verify_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
+
+
+def verify_wechat_share(browser, owner, first_url, start):
+    session = [cookie for cookie in owner.context.cookies() if cookie["name"] == "token"]
+    token = session[0]["value"]
+    first_id = urlsplit(first_url).path.rsplit("/", 1)[-1]
+    venue_id = request(owner.request, "GET", "/api/club/events/" + first_id, token)["venue_id"]
+    second_title = f"虚构第二场单打 {RUN}"
+    second_id = request(owner.request, "POST", "/api/club/events", token, {
+        "title": second_title, "format": "单打", "venue_id": venue_id, "max_num": 2,
+        "level_min": 3.0, "level_max": 4.0, "open_time": (start + timedelta(hours=2)).isoformat(),
+        "close_time": (start + timedelta(hours=3)).isoformat(),
+    })["id"]
+    second_url = f"{BASE}/main/events/{second_id}"
+
+    for platform in ("iPhone", "Android"):
+        with browser.new_context(user_agent=f"Mozilla/5.0 ({platform}) MicroMessenger/8.0.81",
+                                 viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True) as context:
+            context.add_cookies(session)
+            page = context.new_page()
+            signed = []
+
+            def fake_sign(route):
+                signed.append(route.request.post_data_json["url"])
+                route.fulfill(json={"enabled": True, "appId": "mock", "signature": "example",
+                                    "nonceStr": "n", "timestamp": 1})
+
+            page.route("**/api/wechat/js-sdk", fake_sign)
+            page.route("https://res.wx.qq.com/open/js/jweixin-1.6.0.js", lambda route: route.fulfill(
+                content_type="text/javascript", body="""
+                  window.cards = [];
+                  window.wx = {
+                    config(d) {
+                      if (!d.jsApiList.includes('updateAppMessageShareData')
+                          || !d.jsApiList.includes('updateTimelineShareData')) throw Error('Missing JS API');
+                    },
+                    ready(cb) { cb() },
+                    error() {},
+                    updateAppMessageShareData(d) { window.cards.push(d); d.success() },
+                    updateTimelineShareData(d) { d.success() },
+                  };
+                """))
+            entry = "/main/events?source=wechat%20test"
+            page.goto(BASE + entry, wait_until="networkidle")
+            page.get_by_text(TITLE, exact=True).click()
+            expect(page).to_have_url(first_url)
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("请点微信右上角", exact=False)).to_be_visible()
+            first = page.evaluate("window.cards.at(-1)")
+            assert first["title"] == TITLE and first["link"] == first_url
+            assert first["imgUrl"].startswith(BASE) and page.request.get(first["imgUrl"]).ok
+            assert VENUE in first["desc"] and "双打" in first["desc"] and "1/4" not in first["desc"]
+
+            page.get_by_role("navigation", name="会员导航").get_by_role("link", name="球局").click()
+            page.get_by_text(second_title, exact=True).click()
+            expect(page).to_have_url(second_url)
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("请点微信右上角", exact=False)).to_be_visible()
+            cards = page.evaluate("window.cards")
+            assert cards[-1]["title"] == second_title and cards[-1]["link"] == second_url
+            assert "单打" in cards[-1]["desc"] and "3.0–4.0" in cards[-1]["desc"]
+            assert any(card["link"] == BASE + "/" for card in cards[1:-1])
+            assert signed == ([BASE + entry] if platform == "iPhone" else [first_url, second_url])
+
+            page.unroute("**/api/wechat/js-sdk", fake_sign)
+            page.route("**/api/wechat/js-sdk", lambda route: route.fulfill(status=503, json={"detail": "unavailable"}))
+            page.reload(wait_until="networkidle")
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("卡片暂不可用", exact=False)).to_be_visible()
+            expect(page.get_by_role("button", name="关闭报名")).to_be_visible()
 
 
 def run():
@@ -143,6 +215,7 @@ def run():
             owner.get_by_role("button", name="复制链接").click()
             expect(owner.get_by_text("链接已复制", exact=False)).to_be_visible()
             assert owner.evaluate("navigator.clipboard.readText()") == share_url
+            verify_wechat_share(browser, owner, share_url, start)
 
             participants = []
             for index in range(5):
@@ -200,7 +273,7 @@ def run():
             owner.get_by_label("找回邮箱").fill("member@example.test")
             owner.get_by_role("button", name="保存联系方式").click()
             expect(owner.get_by_text("联系方式已保存。", exact=True)).to_be_visible()
-            print("Mobile and admin browser acceptance passed: enrollment, venue prefill, 1/4, deep-link login, FIFO, edits, cancellation and notifications")
+            print("Mobile and admin browser acceptance passed: enrollment, sharing, deep-link login, FIFO, edits, cancellation and notifications")
         except Exception:
             directory = os.environ.get("CZTC_E2E_SCREENSHOTS")
             if directory:

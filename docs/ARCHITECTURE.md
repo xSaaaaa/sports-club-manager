@@ -22,6 +22,8 @@ Nginx 同源提供会员端 Vue/Vant、`/admin/` 的 Vue/LayUI，以及 FastAPI 
 
 既有邮件和微信 OAuth 可按配置独立启用。OAuth 消费与浏览器绑定的短时一次性状态，账号绑定验证密码。`club_notifications` 通过会员 ID 隔离，带球局 ID 的通知必须具有正常会籍。分享链接为 `/main/events/{id}`，每次打开执行相同的服务端访问校验。
 
+微信卡片在会员端从已授权的球局详情生成。FastAPI 的 JS-SDK 签名只接受当前正常会员和配置的同源 HTTPS 地址，公众号凭据缓存留在单个后端进程内。分享与 OAuth 分别启用，网关和报名事务无需依赖微信接口。
+
 兼容的组织者名单接口限定旧球局。旧后台更新已发布球局的起止时间时，服务端在同一事务核对正式报名者的自主球局时间。
 
 [迁移和回滚](MIGRATION_V1_1.md) · [业务 API](api-list.md) · [部署](DEPLOYMENT.md)

@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from hashlib import sha1
 from threading import Barrier
 from uuid import uuid4
 
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import bookings, db, member_events as domain
-from app.api import club_governance, club_members, club_venues, member_events
+from app.api import club_governance, club_members, club_venues, member_events, wechat
 from app.db_schema import SCHEMA_DDL
 from app.main import app
 from app.settings import settings
@@ -82,6 +83,84 @@ def join(client, aid, user, consent=False, **options):
 def manage(client, aid, user, operation, **data):
     return api(client, "POST", f"{EVENTS}/{aid}/registration", user,
                {"operation": operation, "version": 1, **data})
+
+
+def test_wechat_share_signature_is_independent_of_oauth(environment, monkeypatch):
+    client, _, _, _ = environment
+    origin = "https://club.test"
+    endpoint = "/api/wechat/js-sdk"
+    for name, value in (
+        ("public_origin", origin), ("wechat_oa_app_id", "fixture_app"),
+        ("wechat_oa_secret", "fixture_secret"), ("wechat_oa_login_enabled", False),
+        ("wechat_share_enabled", True),
+    ):
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(wechat.share_tickets, "get", lambda: "fixture_ticket")
+    monkeypatch.setattr(wechat, "time", lambda: 1414587457)
+    monkeypatch.setattr(wechat, "token_urlsafe", lambda _: "FixtureNonce")
+    url = origin + "/main/events/12?from=singlemessage&v=%E7%BD%91"
+    headers = {"X-Club-Token": "player-1", "Origin": origin}
+    response = client.post(endpoint, headers=headers, json={"url": url + "#anchor"})
+    raw = f"jsapi_ticket=fixture_ticket&noncestr=FixtureNonce&timestamp=1414587457&url={url}"
+    assert response.json() == {
+        "enabled": True, "appId": "fixture_app", "timestamp": 1414587457, "nonceStr": "FixtureNonce",
+        "signature": sha1(raw.encode()).hexdigest(),
+    }
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/api/wechat/options", headers={"User-Agent": "MicroMessenger"}).json()["enabled"] is False
+    for untrusted in (
+        "https://else.test/main/events/12", "https://club.test.evil.test/main/events/12",
+        "https://club.test@else.test/main/events/12", "http://club.test/main/events/12",
+        "https://club.test:444/main/events/12", origin + "/admin/", origin + "/api/wechat/start",
+    ):
+        assert client.post(endpoint, headers=headers, json={"url": untrusted}).status_code == 400
+    assert client.post(endpoint, headers={"X-Club-Token": "player-1"}, json={"url": url}).status_code == 400
+    assert client.post(endpoint, headers={"Origin": "https://else.test", "X-Club-Token": "player-1"},
+                       json={"url": url}).status_code == 403
+    assert client.post(endpoint, headers={"Origin": origin}, json={"url": url}).status_code == 401
+    assert client.post(endpoint, headers={**headers, "X-Club-Token": "pending"}, json={"url": url}).status_code == 403
+    monkeypatch.setattr(wechat.share_tickets, "get", lambda: None)
+    assert client.post(endpoint, headers=headers, json={"url": url}).status_code == 503
+    monkeypatch.setattr(settings, "wechat_oa_secret", "")
+    assert client.post(endpoint, headers=headers, json={"url": url}).json() == {"enabled": False}
+
+
+def test_wechat_share_ticket_cache_single_refresh_and_backoff(monkeypatch, caplog):
+    cache = wechat.ShareTicketCache()
+    clock = [1000]
+    monkeypatch.setattr(wechat, "monotonic", lambda: clock[0])
+    calls = []
+    broken = [False]
+
+    def credential(_path, key, _payload=None):
+        calls.append(key)
+        if key == "ticket" and broken[0]:
+            raise wechat.WeChatAPIError(42001)
+        return (key, 7200 if key == "access_token" else 600)
+
+    monkeypatch.setattr(wechat, "share_credential", credential)
+    barrier = Barrier(12)
+
+    def concurrent_ticket(_):
+        barrier.wait()
+        return cache.get()
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        assert list(pool.map(concurrent_ticket, range(12))) == ["ticket"] * 12
+    assert calls == ["access_token", "ticket"]
+    clock[0] += 541
+    assert cache.get() == "ticket"
+    assert calls == ["access_token", "ticket", "ticket"]
+    clock[0] += 541
+    broken[0] = True
+    assert cache.get() is None and cache.get() is None
+    assert calls[-2:] == ["ticket", "ticket"]
+    assert calls.count("ticket") == 3
+    assert "42001" in caplog.text
+    clock[0] += 16
+    broken[0] = False
+    assert cache.get() == "ticket"
+    assert calls[-2:] == ["access_token", "ticket"]
 
 
 def test_invite_enrollment_reapply_and_role_isolation(environment):
