@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     wechat_oa_secret: str = ""
     wechat_oa_login_enabled: bool = True
     wechat_share_enabled: bool = False
+    event_share_secret: str = ""
     wechat_union_namespace: str = ""
 
     # ── SMTP (optional) ─────────────────────────────────

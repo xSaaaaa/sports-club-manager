@@ -20,7 +20,7 @@ let sharedEvent = false;
 let generation = 0;
 let queue = Promise.resolve();
 
-export function eventShareData(event, link) {
+export function eventShareData(event, link, image = imgUrl) {
   const start = new Date(event.open_time);
   const end = new Date(event.close_time);
   const range = !event.open_time || !event.close_time || isNaN(start) || isNaN(end)
@@ -31,7 +31,7 @@ export function eventShareData(event, link) {
   const level = event.level_min == null || event.level_max == null ? '不限水平' :
     `水平 ${event.level_min.toFixed(1)}–${event.level_max.toFixed(1)}`;
   return { title: event.title, desc: [range, event.venue_name, event.format, level].filter(Boolean).join('｜'),
-    link, imgUrl };
+    link, imgUrl: image };
 }
 
 function loadSdk(host) {

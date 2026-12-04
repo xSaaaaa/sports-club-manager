@@ -15,6 +15,7 @@ from .api import (
     club_governance,
     club_members,
     club_venues,
+    event_share,
     find,
     member_events,
     staff,
@@ -55,6 +56,7 @@ if settings.is_sqlite:
     app.include_router(club_members.router)
     app.include_router(club_members.admin_router)
     app.include_router(member_events.router)
+    app.include_router(event_share.router)
     app.include_router(club_venues.router)
     app.include_router(club_venues.admin_router)
     app.include_router(club_governance.router)

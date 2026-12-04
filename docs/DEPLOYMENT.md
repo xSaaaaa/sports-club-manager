@@ -22,6 +22,8 @@ ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.pu
 
 微信卡片可用 `WECHAT_SHARE_ENABLED=false` 独立关闭，修改后重建后端即可恢复复制链接、系统分享和微信普通转发。镜像回滚使用旧版本和旧公网覆盖，保留现有 SQLite 卷。配置和验收见 [微信球局卡片分享](WECHAT_AUTH.md#微信球局卡片分享)。
 
+分享邀请页需要公网覆盖保留 `/share/events/` 到 FastAPI 的代理、`/club-share.webp` 静态封面和邀请路径日志脱敏。保持 `EVENT_SHARE_SECRET` 在部署间一致，让有效期内已发送的链接继续可用。发布时用匿名 HTTP 请求核对邀请页的 Open Graph 和封面，再检查报名仍受登录与会籍保护。
+
 微信和 SMTP 可独立启用。缺少真实凭据时保留账号密码登录，微信入口隐藏，邮件找回保持未启用。微信需配置微信平台审核过的 AppID、授权域名与回调，并将对应 Secret 放入 `.env.secrets`。详见 [微信登录接入](WECHAT_AUTH.md)。SMTP 需配置 `SMTP_HOST`、`SMTP_USER` 和 `SMTP_FROM`，将 `SMTP_PASSWORD` 写入 `.env.secrets`。需要指定端口时在 `.env.secrets` 设置 `SMTP_PORT`，默认 `587` 使用 STARTTLS，`465` 使用隐式 TLS。启用后使用真实邮箱验证投递及一次性验证码消费。
 
 上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录，并在「俱乐部维护 → 邀请码」签发首个邀请码。已有球局地点按原样保留。

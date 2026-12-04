@@ -26,8 +26,8 @@
       <button v-if="pregame && participating && !event.owner" @click="leave" class="club-cta danger" :disabled="busy">
         {{ event.my_confirmed ? '退出报名' : '退出候补' }}
       </button>
-      <button class="club-cta" @click="share">{{ inWeChat ? '分享球局' : '分享链接' }}</button>
-      <button class="club-cta" @click="copy">复制链接</button>
+      <button class="club-cta" @click="share" :disabled="preparingShare">{{ inWeChat ? '分享球局' : '分享链接' }}</button>
+      <button class="club-cta" @click="copy" :disabled="preparingShare">复制链接</button>
     </div>
     <label v-if="!event.legacy && event.status === 'open' && !participating && full" class="club-inline">
       <input v-model="consent" type="checkbox"> 我同意有空位时按候补顺序自动补位
@@ -114,7 +114,12 @@ const reason = ref('');
 const deadline = ref('');
 const mode = ref('');
 const reportReason = ref('');
-const shareUrl = new URL('/main/events/' + route.params.id, location.origin).href;
+const detailUrl = new URL('/main/events/' + route.params.id, location.origin).href;
+const shareUrl = ref(detailUrl);
+const preparingShare = ref(false);
+let shareImage;
+let invite;
+let disposed = false;
 let wechatShare = Promise.resolve(false);
 const manualLink = ref(false);
 const code = ref('');
@@ -138,13 +143,31 @@ const pendingKeys = new Map();
 watch(() => [event.value?.title, event.value?.open_time, event.value?.close_time, event.value?.venue_name,
   event.value?.format, event.value?.level_min, event.value?.level_max, route.fullPath], () => {
   if (inWeChat && event.value && !event.value.legacy && String(event.value.id) === route.params.id) {
-    wechatShare = setWeChatEventShare(eventShareData(event.value, shareUrl));
+    wechatShare = invite.then(() => disposed || String(event.value.id) !== route.params.id ? false :
+      setWeChatEventShare(eventShareData(event.value, shareUrl.value, shareImage)));
   }
 });
-onBeforeUnmount(() => setWeChatEventShare(null));
+onBeforeUnmount(() => {
+  disposed = true;
+  setWeChatEventShare(null);
+});
 
 async function load() {
   event.value = await clubApi(endpoint);
+  if (!event.value.legacy && !invite) {
+    preparingShare.value = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    invite = clubApi(endpoint + '/share', { method: 'POST', signal: controller.signal }).then(result => {
+      if (result.url) {
+        shareUrl.value = result.url;
+        shareImage = result.image;
+      }
+    }).catch(() => {}).finally(() => {
+      clearTimeout(timer);
+      preparingShare.value = false;
+    });
+  }
   deadline.value = event.value.deadline?.slice(0, 16) || '';
 }
 
@@ -200,7 +223,7 @@ function scan(value) {
 }
 async function copy() {
   try {
-    await navigator.clipboard.writeText(shareUrl);
+    await navigator.clipboard.writeText(shareUrl.value);
     notice.value = '链接已复制，可发给俱乐部会员。';
   } catch {
     manualLink.value = true;
@@ -209,6 +232,10 @@ async function copy() {
 }
 async function share() {
   if (inWeChat) {
+    if (shareUrl.value !== detailUrl) {
+      location.assign(shareUrl.value);
+      return;
+    }
     const current = wechatShare;
     notice.value = '正在准备微信分享…';
     const ready = await current;
@@ -223,8 +250,8 @@ async function share() {
     return;
   }
   try {
-    const { title, desc } = eventShareData(event.value, shareUrl);
-    await navigator.share({ title, text: desc, url: shareUrl });
+    const { title, desc } = eventShareData(event.value, shareUrl.value, shareImage);
+    await navigator.share({ title, text: desc, url: shareUrl.value });
   } catch (failure) {
     if (failure.name !== 'AbortError') await copy();
   }
