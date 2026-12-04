@@ -18,7 +18,9 @@ TZ = timezone(timedelta(hours=8))
 
 
 def request(client, method, path, token=None, data=None):
-    headers = {"X-Club-Token": token} if token else {}
+    headers = {"Idempotency-Key": str(uuid4())}
+    if token:
+        headers["X-Club-Token"] = token
     response = client.fetch(BASE + path, method=method, headers=headers, data=data)
     assert response.ok, (response.status, response.text())
     return response.json()
@@ -35,7 +37,6 @@ def admin_login(page):
     login(page, "admin", ADMIN_PASSWORD, "/admin/login")
     expect(page.get_by_role("heading", name="俱乐部维护")).to_be_visible()
     expect(page.get_by_role("heading", name="待审核会员")).to_be_visible()
-    return next(cookie["value"] for cookie in page.context.cookies() if cookie["name"] == "admin_token")
 
 
 def create_venue(page):
@@ -56,62 +57,138 @@ def create_venue(page):
     expect(card.get_by_text("测试硬地", exact=False)).to_be_visible()
 
 
-def seed_members(client, token, invite):
+def seed_members(client, invite):
     for index in range(5):
         username = f"e2e-player-{index}-{RUN}"
         data = {"username": username, "name": f"虚构球友 {index} {RUN}", "password": MEMBER_PASSWORD,
                 "tennis_level": 3.5, "district": "测试区", "invite_code": invite}
-        request(client, "POST", "/api/club/apply", data=data)
-    rows = request(client, "GET", "/admin/api/club/members?membership=pending", token)["items"]
-    for row in rows:
-        if row["username"].startswith("e2e-player-") and row["username"].endswith(RUN):
-            request(client, "POST", f"/admin/api/club/members/{row['id']}/membership", token, {"action": "approve"})
+        assert request(client, "POST", "/api/club/apply", data=data)["membership"] == "active"
 
 
 def mobile_page(browser):
-    return browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
-                               device_scale_factor=2, timezone_id="Asia/Shanghai").new_page()
+    return browser.new_context(viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True,
+                               device_scale_factor=3, timezone_id="Asia/Shanghai").new_page()
 
 
 def verify_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
 
 
+def verify_wechat_share(browser, owner, first_url, start):
+    session = [cookie for cookie in owner.context.cookies() if cookie["name"] == "token"]
+    token = session[0]["value"]
+    first_id = urlsplit(first_url).path.rsplit("/", 1)[-1]
+    venue_id = request(owner.request, "GET", "/api/club/events/" + first_id, token)["venue_id"]
+    second_title = f"虚构第二场单打 {RUN}"
+    second_id = request(owner.request, "POST", "/api/club/events", token, {
+        "title": second_title, "format": "单打", "venue_id": venue_id, "max_num": 2,
+        "level_min": 3.0, "level_max": 4.0, "open_time": (start + timedelta(hours=2)).isoformat(),
+        "close_time": (start + timedelta(hours=3)).isoformat(),
+    })["id"]
+    second_url = f"{BASE}/main/events/{second_id}"
+
+    for platform in ("iPhone", "Android"):
+        with browser.new_context(user_agent=f"Mozilla/5.0 ({platform}) MicroMessenger/8.0.81",
+                                 viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True) as context:
+            context.add_cookies(session)
+            page = context.new_page()
+            signed = []
+
+            def fake_sign(route):
+                signed.append(route.request.post_data_json["url"])
+                route.fulfill(json={"enabled": True, "appId": "mock", "signature": "example",
+                                    "nonceStr": "n", "timestamp": 1})
+
+            page.route("**/api/wechat/js-sdk", fake_sign)
+            page.route("https://res.wx.qq.com/open/js/jweixin-1.6.0.js", lambda route: route.fulfill(
+                content_type="text/javascript", body="""
+                  window.cards = [];
+                  window.wx = {
+                    config(d) {
+                      if (!d.jsApiList.includes('updateAppMessageShareData')
+                          || !d.jsApiList.includes('updateTimelineShareData')) throw Error('Missing JS API');
+                    },
+                    ready(cb) { cb() },
+                    error() {},
+                    updateAppMessageShareData(d) { window.cards.push(d); d.success() },
+                    updateTimelineShareData(d) { d.success() },
+                  };
+                """))
+            entry = "/main/events?source=wechat%20test"
+            page.goto(BASE + entry, wait_until="networkidle")
+            page.get_by_text(TITLE, exact=True).click()
+            expect(page).to_have_url(first_url)
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("请点微信右上角", exact=False)).to_be_visible()
+            first = page.evaluate("window.cards.at(-1)")
+            assert first["title"] == TITLE and first["link"] == first_url
+            assert first["imgUrl"].startswith(BASE) and page.request.get(first["imgUrl"]).ok
+            assert VENUE in first["desc"] and "双打" in first["desc"] and "1/4" not in first["desc"]
+
+            page.get_by_role("navigation", name="会员导航").get_by_role("link", name="球局").click()
+            page.get_by_text(second_title, exact=True).click()
+            expect(page).to_have_url(second_url)
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("请点微信右上角", exact=False)).to_be_visible()
+            cards = page.evaluate("window.cards")
+            assert cards[-1]["title"] == second_title and cards[-1]["link"] == second_url
+            assert "单打" in cards[-1]["desc"] and "3.0–4.0" in cards[-1]["desc"]
+            assert any(card["link"] == BASE + "/" for card in cards[1:-1])
+            assert signed == ([BASE + entry] if platform == "iPhone" else [first_url, second_url])
+
+            page.unroute("**/api/wechat/js-sdk", fake_sign)
+            page.route("**/api/wechat/js-sdk", lambda route: route.fulfill(status=503, json={"detail": "unavailable"}))
+            page.reload(wait_until="networkidle")
+            page.get_by_role("button", name="分享球局").click()
+            expect(page.get_by_text("卡片暂不可用", exact=False)).to_be_visible()
+            expect(page.get_by_role("button", name="关闭报名")).to_be_visible()
+
+
 def run():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         admin = browser.new_page(viewport={"width": 1280, "height": 900})
+        admin.on("dialog", lambda dialog: dialog.accept())
         owner = mobile_page(browser)
         pages = (admin, owner)
         try:
-            admin_token = admin_login(admin)
+            admin_login(admin)
+            admin.goto(BASE + "/admin/main/action/create", wait_until="networkidle")
+            expect(admin).to_have_url(BASE + "/admin/main/club")
+            expect(admin.get_by_text("历史总览", exact=True)).to_have_count(0)
             create_venue(admin)
             now = datetime.now(TZ)
-            invite = request(admin.request, "POST", "/admin/api/club/invites", admin_token, {
-                "expires": (now + timedelta(days=1)).isoformat(), "max_uses": 10,
-            })["code"]
-            seed_members(admin.request, admin_token, invite)
+            admin.get_by_role("button", name="邀请码", exact=True).click()
+            admin.get_by_label("有效期（北京时间）").fill((now + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
+            admin.get_by_label("可用次数").fill("10")
+            admin.get_by_role("button", name="签发邀请码", exact=True).click()
+            code = admin.get_by_label("新邀请码", exact=True)
+            expect(code).to_have_value(re.compile(r"\S+"))
+            invite = code.input_value()
+            admin.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            admin.get_by_role("button", name="复制邀请码").click()
+            expect(admin.get_by_text("邀请码已复制。", exact=True)).to_be_visible()
+            assert admin.evaluate("navigator.clipboard.readText()") == invite
+            seed_members(admin.request, invite)
             username = "e2e-owner-" + RUN
             owner.goto(BASE + "/register", wait_until="networkidle")
             for field, value in (("账号", username), ("密码", MEMBER_PASSWORD), ("昵称", "虚构发起人 " + RUN), ("邀请码", invite)):
                 owner.get_by_label(field, exact=True).fill(value)
             owner.get_by_label("自评水平").select_option("3.5")
-            owner.get_by_role("button", name="提交申请").click()
-            expect(owner.get_by_text("入会申请已提交", exact=False)).to_be_visible()
-            login(owner, username)
-            expect(owner.get_by_text("会员状态：待审核")).to_be_visible()
-            owner.goto(BASE + "/main/venues")
-            expect(owner).to_have_url(BASE + "/main/mine")
-            pending = next(cookie["value"] for cookie in owner.context.cookies() if cookie["name"] == "token")
-            assert owner.request.get(BASE + "/api/club/venues", headers={"X-Club-Token": pending}).status == 403
-            admin.get_by_role("button", name="会员管理", exact=True).click()
-            admin.get_by_label("搜索会员").fill(username)
-            admin.get_by_role("button", name="查询").click()
-            admin.get_by_role("button", name="通过申请").click()
-            expect(admin.get_by_text("会员状态已更新。")).to_be_visible()
-
+            owner.get_by_role("button", name="注册会员").click()
+            expect(owner.get_by_text("注册成功，你已成为普通会员。", exact=True)).to_be_visible()
+            owner.get_by_role("link", name="立即登录").click()
+            admin.get_by_role("button", name="刷新状态").click()
+            expect(admin.get_by_text("剩余 4 / 10 次", exact=False)).to_be_visible()
+            admin.get_by_role("button", name="停用邀请码").click()
+            expect(admin.get_by_text("暂无邀请码。", exact=True)).to_be_visible()
             login(owner, username)
             expect(owner.get_by_role("heading", name="球局", exact=True)).to_be_visible()
+            date_field = owner.get_by_label("日期", exact=True)
+            district_field = owner.get_by_label("区域", exact=True)
+            assert date_field.bounding_box()["x"] + date_field.bounding_box()["width"] < district_field.bounding_box()["x"]
+            owner.get_by_role("button", name="更多筛选").click()
+            expect(owner.get_by_role("combobox", name="球局类型", exact=True)).to_be_visible()
             tab = owner.get_by_role("navigation", name="会员导航")
             expect(tab.get_by_role("link")).to_have_text(["球局", "场馆", "发起", "我的"])
             verify_no_overflow(owner)
@@ -138,6 +215,7 @@ def run():
             owner.get_by_role("button", name="复制链接").click()
             expect(owner.get_by_text("链接已复制", exact=False)).to_be_visible()
             assert owner.evaluate("navigator.clipboard.readText()") == share_url
+            verify_wechat_share(browser, owner, share_url, start)
 
             participants = []
             for index in range(5):
@@ -185,7 +263,17 @@ def run():
             participants[3].get_by_role("button", name="查看球局").first.click()
             expect(participants[3]).to_have_url(share_url)
             expect(participants[3].get_by_text("已取消", exact=True)).to_be_visible()
-            print("Mobile and admin browser acceptance passed: enrollment, venue prefill, 1/4, deep-link login, FIFO, edits, cancellation and notifications")
+            owner.goto(BASE + "/main/records", wait_until="networkidle")
+            expect(owner).to_have_url(BASE + "/main/mine")
+            expect(owner.get_by_text("历史功能", exact=True)).to_have_count(0)
+            owner.get_by_role("link", name="账号设置").click()
+            expect(owner.get_by_role("heading", name="账号设置")).to_be_visible()
+            owner.get_by_text("修改联系方式", exact=True).click()
+            owner.get_by_label("当前密码", exact=True).filter(visible=True).fill(MEMBER_PASSWORD)
+            owner.get_by_label("找回邮箱").fill("member@example.test")
+            owner.get_by_role("button", name="保存联系方式").click()
+            expect(owner.get_by_text("联系方式已保存。", exact=True)).to_be_visible()
+            print("Mobile and admin browser acceptance passed: enrollment, sharing, deep-link login, FIFO, edits, cancellation and notifications")
         except Exception:
             directory = os.environ.get("CZTC_E2E_SCREENSHOTS")
             if directory:

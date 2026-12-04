@@ -5,7 +5,7 @@ import { clubApi, eventReturn } from '@/clubApi';
 import RegisterView from '@/views/RegisterView.vue';
 import LoginView from "@/views/LoginView.vue";
 import LoginInbox from "@/views/LoginInbox.vue";
-import StaffHomeView from '@/views/StaffViews/StaffHomeView.vue';
+import '@/wechatShare';
 
 const routes = [
   { path: "/wechat", component: () => import("@/views/WechatView.vue"), meta: { title: "微信登录 · 常网俱乐部" } },
@@ -38,25 +38,15 @@ const routes = [
     component: () => import('../views/FindAccount.vue'),
     meta: {title: '找回账号'}
   },
-  {
-    path: '/adminFindAccount',
-    name: 'adminFindAccount',
-    component: () => import('../views/FindAccount.vue'),
-    meta: {title: 'Club Portal - Account Query'}
-  },
+  { path: '/adminFindAccount', redirect: '/findAccount' },
   {
     path: '/resetPassword',
     name: 'resetPassword',
     component: () => import('../views/ResetPassword.vue'),
     meta: {title: '重置密码'}
   },
+  { path: '/adminResetPassword', redirect: '/resetPassword' },
   {
-    path: '/adminResetPassword',
-    name: 'adminResetPassword',
-    component: () => import('../views/ResetPassword.vue'),
-    meta: {title: 'Club Portal - Password Reset'}
-  }
-  ,{
     path: '/main',
     name: 'MemberHomeView',
     component: ClubHome,
@@ -71,39 +61,14 @@ const routes = [
       { path: 'create', component: () => import('@/views/MemberViews/ClubEventForm.vue') },
       { path: 'mine', component: () => import('@/views/MemberViews/ClubMine.vue'), meta: { active: false } },
       { path: 'mine/profile', component: () => import('@/views/MemberViews/ClubMine.vue') },
+      { path: 'mine/account', component: () => import('@/views/MemberViews/InboxView.vue') },
       { path: 'notifications', component: () => import('@/views/MemberViews/ClubNotifications.vue'), meta: { active: false } },
-      { path: 'membership',
-        name: 'member_membership',
-        component: () => import('../views/MemberViews/InboxView.vue')},
-      { path: 'action',
-        component: () => import('../views/MemberViews/ActionView.vue')},
-      { path: 'records',
-        component: () => import('../views/MemberViews/RecordsView.vue')},
-      { path: 'others',
-        component: () => import('../views/MemberViews/OthersView.vue'),
-      }
-    ]
-  },{
-    path:'/staff',
-    name: 'StaffHomeView',
-    component: StaffHomeView,
-    meta: {title: 'Stuff Duty System'},
-    children: [
-      { path: 'membership',
-        name: 'staff_membership',
-        component: () => import('../views/MemberViews/InboxView.vue')},
-      { path: 'work',
-        component: () => import('../views/StaffViews/StaffWorkView.vue')},
-      { path: '',
-        redirect: '/staff/work'}
-    ]
+      { path: 'membership', redirect: '/main/mine/account' },
+      { path: 'action', redirect: '/main/events' },
+      { path: ':legacy(records|others)', redirect: '/main/mine' },
+    ],
   },
-  {
-    path: '/staff/scan',
-    name: 'StaffScanView',
-    component: () => import('../views/StaffViews/StaffScanView.vue'),
-    meta: {title: '审核'}
-  },
+  { path: '/staff/:page(work|scan|membership)?', redirect: '/main/mine' },
   {
     path: '/:catchAll(.*)',
     meta: {title: '页面找不到'},

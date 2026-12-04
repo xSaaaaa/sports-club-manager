@@ -39,46 +39,7 @@ const routes = [
         component: () => import('@/views/ClubOperations.vue'),
         meta: {title: '常网俱乐部后台 · 俱乐部维护'},
       },
-      {
-        path: '/main/inbox',
-        component: () => import('@/views/Inbox.vue'),
-        meta: {title: '常网俱乐部后台 · 首页'},
-      },
-      {
-        path: '/main/user/',
-        component: () => import('@/views/UserList.vue'),
-        meta: {title: '常网俱乐部后台 · 会员管理', keepAlive: false},
-      },
-      {
-        path: '/main/user/approve',
-        component: () => import('@/views/UserReviewList.vue'),
-        meta: {title: '常网俱乐部后台 · 会员审核'},
-      },
-      {
-        path: '/main/user/credit',
-        component: () => import('@/views/UserUnsignedList.vue'),
-        meta: {title: '常网俱乐部后台 · 缺席管理'},
-      },
-      {
-        path: '/main/action/create',
-        component: () => import('@/views/ActionCreate.vue'),
-        meta: {title: '常网俱乐部后台 · 创建球局'},
-      },
-      {
-        path: '/main/action',
-        component: () => import('@/views/ActionList.vue'),
-        meta: {title: '常网俱乐部后台 · 球局管理'},
-      },
-      {
-        path: '/main/records',
-        component: () => import('@/views/RecordsList.vue'),
-        meta: {title: '常网俱乐部后台 · 出场记录'},
-      },
-      {
-        path: '/main/records/worker',
-        component: () => import('@/views/WorkRecordsList.vue'),
-        meta: {title: '常网俱乐部后台 · 组织记录'},
-      }
+      { path: ':legacy(inbox|user|action|records)/:page(approve|credit|create|worker)?', redirect: '/main/club' },
     ]
   },
   {

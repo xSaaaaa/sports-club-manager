@@ -6,8 +6,9 @@
     <h2>{{ profile.name || profile.username }}</h2>
     <p>会员状态：{{ membershipText[profile.membership] }}</p>
     <div class="club-actions">
-      <router-link v-if="profile.membership === 'rejected'" class="club-cta primary" :to="{ name: 'register', query: { next: route.query.next } }">重新申请入会</router-link>
+      <router-link v-if="profile.membership === 'rejected'" class="club-cta primary" :to="{ name: 'register', query: { next: route.query.next } }">用邀请码重新入会</router-link>
       <router-link v-if="active" class="club-cta" to="/main/mine/profile">个人资料</router-link>
+      <router-link v-if="active" class="club-cta" to="/main/mine/account">账号设置</router-link>
       <router-link class="club-cta" to="/main/notifications">站内通知</router-link>
       <button class="club-cta" @click="logout">退出登录</button>
     </div>
@@ -40,14 +41,6 @@
     <p>球局和场馆资料仅供正常会员查看。球局名单展示昵称和自评水平。帐号与审核记录供俱乐部运维使用。请勿转发会员个人资料。</p>
     <router-link to="/privacy">查看隐私说明</router-link>
   </section>
-  <section v-if="active" class="club-panel">
-    <h2>历史功能</h2>
-    <div class="club-actions">
-      <router-link class="club-cta" to="/main/records">旧版报名与签到</router-link>
-      <router-link v-if="legacyStaff" class="club-cta" to="/staff">旧版组织与扫码</router-link>
-      <router-link class="club-cta" to="/main/others">密码与联系方式</router-link>
-    </div>
-  </section>
 </template>
 
 <script setup>
@@ -68,7 +61,6 @@ const more = ref(false);
 const error = ref('');
 const notice = ref('');
 const loading = ref(false);
-const legacyStaff = ref(false);
 const form = reactive({ name: '', tennis_level: null, district: '' });
 const categories = { organized: '我发起的', confirmed: '我报名的', waitlisted: '我的候补', history: '历史球局' };
 const membershipText = { active: '正常', pending: '待审核', rejected: '未通过', suspended: '已停用', restricted: '受限，请联系俱乐部' };
@@ -97,7 +89,6 @@ async function select(value) {
 async function initialize() {
   try {
     profile.value = await clubApi('/me');
-    legacyStaff.value = profile.value.legacy_staff;
     if (editing) {
       for (const key of Object.keys(form)) form[key] = profile.value[key] ?? form[key];
     } else if (active.value) {

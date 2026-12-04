@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from hashlib import sha1
 from threading import Barrier
 from uuid import uuid4
 
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import bookings, db, member_events as domain
-from app.api import club_governance, club_members, club_venues, member_events
+from app.api import club_governance, club_members, club_venues, member_events, wechat
 from app.db_schema import SCHEMA_DDL
 from app.main import app
 from app.settings import settings
@@ -84,48 +85,169 @@ def manage(client, aid, user, operation, **data):
                {"operation": operation, "version": 1, **data})
 
 
-def test_invite_rejection_reapply_review_and_role_isolation(environment):
+def test_wechat_share_signature_is_independent_of_oauth(environment, monkeypatch):
+    client, _, _, _ = environment
+    origin = "https://club.test"
+    endpoint = "/api/wechat/js-sdk"
+    for name, value in (
+        ("public_origin", origin), ("wechat_oa_app_id", "fixture_app"),
+        ("wechat_oa_secret", "fixture_secret"), ("wechat_oa_login_enabled", False),
+        ("wechat_share_enabled", True),
+    ):
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(wechat.share_tickets, "get", lambda: "fixture_ticket")
+    monkeypatch.setattr(wechat, "time", lambda: 1414587457)
+    monkeypatch.setattr(wechat, "token_urlsafe", lambda _: "FixtureNonce")
+    url = origin + "/main/events/12?from=singlemessage&v=%E7%BD%91"
+    headers = {"X-Club-Token": "player-1", "Origin": origin}
+    response = client.post(endpoint, headers=headers, json={"url": url + "#anchor"})
+    raw = f"jsapi_ticket=fixture_ticket&noncestr=FixtureNonce&timestamp=1414587457&url={url}"
+    assert response.json() == {
+        "enabled": True, "appId": "fixture_app", "timestamp": 1414587457, "nonceStr": "FixtureNonce",
+        "signature": sha1(raw.encode()).hexdigest(),
+    }
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/api/wechat/options", headers={"User-Agent": "MicroMessenger"}).json()["enabled"] is False
+    for untrusted in (
+        "https://else.test/main/events/12", "https://club.test.evil.test/main/events/12",
+        "https://club.test@else.test/main/events/12", "http://club.test/main/events/12",
+        "https://club.test:444/main/events/12", origin + "/admin/", origin + "/api/wechat/start",
+    ):
+        assert client.post(endpoint, headers=headers, json={"url": untrusted}).status_code == 400
+    assert client.post(endpoint, headers={"X-Club-Token": "player-1"}, json={"url": url}).status_code == 400
+    assert client.post(endpoint, headers={"Origin": "https://else.test", "X-Club-Token": "player-1"},
+                       json={"url": url}).status_code == 403
+    assert client.post(endpoint, headers={"Origin": origin}, json={"url": url}).status_code == 401
+    assert client.post(endpoint, headers={**headers, "X-Club-Token": "pending"}, json={"url": url}).status_code == 403
+    monkeypatch.setattr(wechat.share_tickets, "get", lambda: None)
+    assert client.post(endpoint, headers=headers, json={"url": url}).status_code == 503
+    monkeypatch.setattr(settings, "wechat_oa_secret", "")
+    assert client.post(endpoint, headers=headers, json={"url": url}).json() == {"enabled": False}
+
+
+def test_wechat_share_ticket_cache_single_refresh_and_backoff(monkeypatch, caplog):
+    cache = wechat.ShareTicketCache()
+    clock = [1000]
+    monkeypatch.setattr(wechat, "monotonic", lambda: clock[0])
+    calls = []
+    broken = [False]
+
+    def credential(_path, key, _payload=None):
+        calls.append(key)
+        if key == "ticket" and broken[0]:
+            raise wechat.WeChatAPIError(42001)
+        return (key, 7200 if key == "access_token" else 600)
+
+    monkeypatch.setattr(wechat, "share_credential", credential)
+    barrier = Barrier(12)
+
+    def concurrent_ticket(_):
+        barrier.wait()
+        return cache.get()
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        assert list(pool.map(concurrent_ticket, range(12))) == ["ticket"] * 12
+    assert calls == ["access_token", "ticket"]
+    clock[0] += 541
+    assert cache.get() == "ticket"
+    assert calls == ["access_token", "ticket", "ticket"]
+    clock[0] += 541
+    broken[0] = True
+    assert cache.get() is None and cache.get() is None
+    assert calls[-2:] == ["ticket", "ticket"]
+    assert calls.count("ticket") == 3
+    assert "42001" in caplog.text
+    clock[0] += 16
+    broken[0] = False
+    assert cache.get() == "ticket"
+    assert calls[-2:] == ["access_token", "ticket"]
+
+
+def test_invite_enrollment_reapply_and_role_isolation(environment):
     client, engine, now, venue = environment
     invite = {"expires": (now[0] + timedelta(days=1)).isoformat(), "max_uses": 2}
-    first = api(client, "POST", ADMIN + "/invites", "super", invite)["code"]
-    second = api(client, "POST", ADMIN + "/invites", "super", invite)["code"]
+    path = ADMIN + "/invites"
+    for method, body in (("GET", None), ("POST", invite), ("DELETE", None)):
+        api(client, method, path + ("/1" if method == "DELETE" else ""), "player-1", body, status=403)
+    assert api(client, "GET", path, "operator") == {"invite": None}
+    first = api(client, "POST", path, "super", invite)
+    second = api(client, "POST", path, "operator", invite)
+    api(client, "DELETE", f"{path}/{first['id']}", "operator")
     fields = {"username": "test-apply", "name": "测试昵称", "password": PASSWORD,
-              "tennis_level": 3.5, "district": "测试区", "invite_code": first}
+              "tennis_level": 3.5, "district": "测试区", "invite_code": first["code"]}
     api(client, "POST", CLUB + "/apply", data=fields, status=422)
     api(client, "POST", CLUB + "/apply", data={**fields, "tennis_level": 3.2}, status=422)
-    fields["invite_code"] = second
-    assert api(client, "POST", CLUB + "/apply", data=fields)["membership"] == "pending"
+    fields["invite_code"] = second["code"]
+    assert api(client, "POST", CLUB + "/apply", data=fields)["membership"] == "active"
     application = api(client, "POST", CLUB + "/login", data=fields)
-    uid = api(client, "GET", CLUB + "/me", application["token"])["id"]
+    profile = api(client, "GET", CLUB + "/me", application["token"])
+    assert (profile["membership"], profile["role"]) == ("active", "member")
+    api(client, "GET", CLUB + "/venues", application["token"])
+    api(client, "GET", ADMIN + "/overview", application["token"], status=403)
+    assert api(client, "GET", path, "operator")["invite"]["remaining"] == 1
+    api(client, "POST", CLUB + "/apply", data=fields, status=409)
     protected = create(client, "legacy-organizer", event_form(now[0], venue))["id"]
-    for token, status in ((None, 401), (application["token"], 403), ("pending", 403)):
+    for token, status in ((None, 401), ("pending", 403)):
         api(client, "GET", f"{EVENTS}/{protected}", token, status=status)
         api(client, "GET", CLUB + "/venues", token, status=status)
+    uid = api(client, "GET", CLUB + "/me", "pending")["id"]
     membership = ADMIN + f"/members/{uid}/membership"
     api(client, "POST", membership, "operator", {"action": "reject", "reason": "虚构测试审核"})
-    rejected = api(client, "POST", CLUB + "/login", data=fields)
+    reapply = {**fields, "username": "pending"}
+    rejected = api(client, "POST", CLUB + "/login", data=reapply)
     assert rejected["membership"] == "rejected"
     assert api(client, "GET", CLUB + "/notifications", rejected["token"])["items"][0]["kind"] == "reject"
-    assert api(client, "POST", CLUB + "/apply", data=fields)["membership"] == "pending"
+    api(client, "POST", CLUB + "/apply", data={**reapply, "password": PASSWORD + "wrong"}, status=409)
+    assert api(client, "POST", CLUB + "/apply", data=reapply)["membership"] == "active"
+    api(client, "GET", CLUB + "/me", rejected["token"], status=401)
+    assert api(client, "GET", path, "operator")["invite"]["status"] == "exhausted"
     api(client, "POST", CLUB + "/apply", data={**fields, "username": "another-test"}, status=422)
-    api(client, "POST", membership, "operator", {"action": "approve"})
-    approved = api(client, "POST", CLUB + "/login", data=fields)
+    approved = api(client, "POST", CLUB + "/login", data=reapply)
     assert approved["membership"] == "active"
+    assert api(client, "GET", CLUB + "/me", approved["token"])["id"] == uid
     info = create(client, approved["token"], event_form(now[0], venue))
     assert (info["confirmed"], info["max_num"]) == (1, 4)
     assert api(client, "GET", f"{EVENTS}/{info['id']}", approved["token"])["confirmed"] == 1
-    assert api(client, "GET", CLUB + "/notifications", approved["token"])["items"][0]["kind"] == "approve"
     operator = api(client, "GET", CLUB + "/me", "operator")["id"]
     api(client, "PUT", ADMIN + f"/members/{operator}/role", "operator", {"role": "admin"}, status=403)
     api(client, "GET", ADMIN + "/overview", "legacy-organizer", status=403)
     result = client.post("/admin/api/member/updateUserInf", data={
-        "token": "operator", "id": uid, "username": fields["username"], "name": fields["name"], "state": 4,
+        "token": "operator", "id": uid, "username": reapply["username"], "name": reapply["name"], "state": 4,
     }).json()
     assert result["status"] < 0
     assert create(client, "operator", event_form(now[0], venue))["confirmed"] == 1
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT uses FROM club_invites WHERE active=1").scalar_one() == 2
-        assert second not in conn.exec_driver_sql("SELECT digest FROM club_invites").scalars().all()
+        assert second["code"] not in conn.exec_driver_sql("SELECT digest FROM club_invites").scalars().all()
+
+
+def test_invite_expiry_revocation_and_last_use_are_enforced(environment):
+    client, _, now, _ = environment
+    path = ADMIN + "/invites"
+    expiry = now[0] + timedelta(minutes=1)
+    fields = {"name": "测试会员", "password": PASSWORD, "tennis_level": 3.5}
+    expired = api(client, "POST", path, "operator", {"expires": expiry.isoformat(), "max_uses": 1})
+    now[0] = expiry
+    assert api(client, "GET", path, "operator")["invite"]["status"] == "expired"
+    api(client, "POST", CLUB + "/apply", data={**fields, "username": "expired", "invite_code": expired["code"]}, status=422)
+    settings = {"expires": (expiry + timedelta(days=1)).isoformat(), "max_uses": 1}
+    revoked = api(client, "POST", path, "operator", settings)
+    for _ in range(2):
+        api(client, "DELETE", f"{path}/{revoked['id']}", "operator")
+    assert api(client, "GET", path, "operator") == {"invite": None}
+    api(client, "POST", CLUB + "/apply", data={**fields, "username": "revoked", "invite_code": revoked["code"]}, status=422)
+
+    current = api(client, "POST", path, "operator", settings)
+    barrier = Barrier(2)
+
+    def enroll(username):
+        barrier.wait()
+        return call(client, "POST", CLUB + "/apply", data={
+            **fields, "username": username, "invite_code": current["code"],
+        }).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(enroll, ("concurrent-one", "concurrent-two"))) == [200, 422]
 
 
 def test_invite_failures_are_recorded_before_returning_error(environment):
@@ -163,6 +285,11 @@ def test_legacy_reschedule_cannot_overlap_a_confirmed_member_event(environment):
             INSERT INTO records(user_id,action_id,sign_code,state)
             SELECT id,?,'legacy-fixture',0 FROM users WHERE username='player-1'
         """, (legacy_id,))
+    for query in ("", "?category=confirmed"):
+        events = api(client, "GET", EVENTS + query, "player-1")["items"]
+        assert all(event["id"] != legacy_id for event in events)
+    history = api(client, "GET", EVENTS + "?category=history", "player-1")["items"]
+    assert any(event["id"] == legacy_id and event["legacy"] for event in history)
     response = client.post("/admin/api/action/update", data={
         "token": "operator", "id": legacy_id, "title": "legacy", "place": "legacy", "max_num": 4,
         "staff_user_id": 3, "open_time": new_event["open_time"], "close_time": new_event["close_time"],

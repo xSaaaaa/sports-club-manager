@@ -11,7 +11,7 @@
 | 方法和路径 | 参数与行为 |
 | --- | --- |
 | POST `/login` | `username, password`，返回 `token, membership`。待审、拒绝和停用会员可登录查看本人状态。 |
-| POST `/apply` | `username, password, invite_code, name, tennis_level`，可选 `district, email`。首次申请或拒绝后使用原密码重新申请。 |
+| POST `/apply` | `username, password, invite_code, name, tennis_level`，可选 `district, email`。首次注册或拒绝后使用原密码重新入会，成功后返回 `{"membership":"active"}`，角色为 `member`。 |
 | GET / PUT `/me` | 查看本人资料。正常会员可更新 `name, tennis_level, district`。 |
 | GET `/notifications` | 选填 `before` 通知 ID，最多 50 项，返回 `items, unread`。 |
 | POST `/notifications/{id}/read` | 将本人通知标为已读，可安全重试。 |
@@ -22,7 +22,7 @@
 
 | 方法和路径 | 参数与行为 |
 | --- | --- |
-| GET `/events` | `category` 可取 `organized/confirmed/waitlisted/history`。不选分类时查询尚未开场的球局，`status` 可选 `open`（默认）或 `closed`。其余筛选为 `day, district, format, level, offset`，返回 `items, more`。 |
+| GET `/events` | `category` 可取 `organized/confirmed/waitlisted/history`。不选分类时查询尚未开场的自主球局，`status` 可选 `open`（默认）或 `closed`。旧球局归入历史分类。其余筛选为 `day, district, format, level, offset`，返回 `items, more`。 |
 | GET `/events/{id}` | 详情、发起人、报名者昵称和水平、本人顺位及版本。发起人可见候补名单。 |
 | POST `/events` | 发布即生效并写入本人席位，返回 `id, confirmed, max_num`。 |
 | PUT `/events/{id}` | 发送完整发布字段及当前 `version`。有其他参与者时仅可修改当前说明、预订状态及费用等非关键字段。 |
@@ -46,7 +46,9 @@
 | GET `/members` | 可选 `query, membership, offset`。 |
 | POST `/members/{id}/membership` | `action=approve/reject/suspend/restore`，拒绝和停用必填 `reason`。 |
 | PUT `/members/{id}/role` | 超管专用，`role=member/admin`。 |
-| POST `/invites` | 超管专用，`expires, max_uses`。轮换并返回一次性明文 `code`。 |
+| GET `/invites` | 管理员可查询当前邀请码的 `id, expires, max_uses, uses, remaining, status`。状态为 `active/expired/exhausted`，无当前码时返回 `{"invite":null}`。 |
+| POST `/invites` | 管理员传入 `expires, max_uses`（1–300），停用旧码并返回 `id` 和仅此时显示的明文 `code`。 |
+| DELETE `/invites/{id}` | 管理员停用指定码，可安全重试。 |
 | GET / PUT `/rules` | `signup_minutes, price_stale_days`。更新截止规则用于新球局和修改开场时间的球局。 |
 | GET `/venues` | 完整运维目录，包括下架内容和待核实价格。 |
 | POST `/venues`、`/courts`、`/prices` | 新建或以查询参数 `item_id` 更新。场馆 `verification`、`verified_on`、`source` 用于核实。场地以 `venue_id` 关联场馆，价格以 `court_type_id` 关联场地。价格必填 `weekday`（周一 1 至周日 7）、`start_time`、`end_time`、`amount`，另有 `lighting, conditions, holiday, active`。 |

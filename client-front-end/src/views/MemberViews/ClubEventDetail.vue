@@ -5,13 +5,13 @@
   <p v-if="!event && !error" role="status">正在加载球局…</p>
   <template v-if="event">
     <section class="club-panel">
-      <span class="club-label">{{ statuses[event.status] }}</span>
+      <span class="club-label">{{ event.legacy ? '历史记录' : statuses[event.status] }}</span>
       <h1>{{ event.title }}</h1>
       <p>{{ when(event.open_time) }} 至 {{ when(event.close_time) }}</p>
       <p><router-link v-if="event.venue_id" :to="'/main/venues/' + event.venue_id">{{ event.venue_name }}</router-link>
         <span v-else>{{ event.venue_name }}</span><span v-if="event.court_number"> · {{ event.court_number }}</span>
       </p>
-      <p class="club-meta">{{ event.format || '网球' }} · {{ bookingStatus }} · {{ level }}</p>
+      <p class="club-meta">{{ event.format || '网球' }} · {{ event.legacy ? level : `${bookingStatus} · ${level}` }}</p>
       <p>已报名 <strong class="club-capacity">{{ event.confirmed }}/{{ event.max_num }}</strong></p>
       <p v-if="event.deadline">报名截止 {{ when(event.deadline) }}</p>
       <p>{{ fee }}</p>
@@ -20,21 +20,20 @@
       <p v-if="event.description" class="club-pre">{{ event.description }}</p>
     </section>
 
-    <div class="club-actions">
-      <button v-if="!event.legacy && event.status === 'open' && !participating && !full" @click="join(false)" class="club-cta primary" :disabled="busy">直接报名</button>
-      <button v-if="!event.legacy && event.status === 'open' && !participating && full" @click="join(true)" class="club-cta primary" :disabled="busy || !consent">加入候补</button>
-      <button v-if="!event.legacy && pregame && participating && !event.owner" @click="leave" class="club-cta danger" :disabled="busy">
+    <div v-if="!event.legacy" class="club-actions">
+      <button v-if="event.status === 'open' && !participating && !full" @click="join(false)" class="club-cta primary" :disabled="busy">直接报名</button>
+      <button v-if="event.status === 'open' && !participating && full" @click="join(true)" class="club-cta primary" :disabled="busy || !consent">加入候补</button>
+      <button v-if="pregame && participating && !event.owner" @click="leave" class="club-cta danger" :disabled="busy">
         {{ event.my_confirmed ? '退出报名' : '退出候补' }}
       </button>
-      <button class="club-cta" @click="share">分享链接</button>
+      <button class="club-cta" @click="share">{{ inWeChat ? '分享球局' : '分享链接' }}</button>
       <button class="club-cta" @click="copy">复制链接</button>
     </div>
     <label v-if="!event.legacy && event.status === 'open' && !participating && full" class="club-inline">
       <input v-model="consent" type="checkbox"> 我同意有空位时按候补顺序自动补位
     </label>
-    <p v-if="event.my_queue">你在候补队列第 {{ event.my_queue }} 位。</p>
-    <p v-if="event.my_confirmed && !event.owner">你已报名这场球局。</p>
-    <p v-if="event.legacy"><router-link :to="event.my_confirmed ? '/main/records' : '/main/action'">前往历史球局入口</router-link></p>
+    <p v-if="!event.legacy && event.my_queue">你在候补队列第 {{ event.my_queue }} 位。</p>
+    <p v-if="!event.legacy && event.my_confirmed && !event.owner">你已报名这场球局。</p>
     <label v-if="manualLink" class="club-field">长按复制此链接<input :value="shareUrl" readonly @focus="$event.target.select()"></label>
 
     <section v-if="event.owner && !event.legacy && pregame" class="club-panel">
@@ -85,7 +84,7 @@
         <ol><li v-for="(person, index) in event.queue" :key="index">{{ person.name }}</li></ol>
       </template>
     </section>
-    <details v-if="!event.owner" class="club-panel">
+    <details v-if="!event.owner && !event.legacy" class="club-panel">
       <summary>举报球局</summary>
       <form @submit.prevent="report">
         <label class="club-field">举报原因<textarea v-model.trim="reportReason" maxlength="200" required /></label>
@@ -96,10 +95,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import QrScanner from '@/components/QrScanner.vue';
 import { clubApi, money, requestKey, statuses, when } from '@/clubApi';
+import { eventShareData, inWeChat, setWeChatEventShare } from '@/wechatShare';
 
 const route = useRoute();
 const router = useRouter();
@@ -115,13 +115,14 @@ const deadline = ref('');
 const mode = ref('');
 const reportReason = ref('');
 const shareUrl = new URL('/main/events/' + route.params.id, location.origin).href;
+let wechatShare = Promise.resolve(false);
 const manualLink = ref(false);
 const code = ref('');
 const scanner = ref(false);
 const pregame = computed(() => ['open', 'closed'].includes(event.value.status));
 const participating = computed(() => event.value.my_confirmed || Boolean(event.value.my_queue));
 const full = computed(() => event.value.confirmed >= event.value.max_num);
-const bookingStatus = computed(() => event.value.legacy ? '旧版球局' :
+const bookingStatus = computed(() =>
   event.value.booking_status === 'confirmed' ? '场地已确认' : '场地待预订');
 const level = computed(() => {
   const { level_min: low, level_max: high, legacy_level: legacy } = event.value;
@@ -133,6 +134,14 @@ const fee = computed(() => {
     '预计 AA ¥' + (low === high ? money(low) : money(low) + '–' + money(high)) + '/人';
 });
 const pendingKeys = new Map();
+
+watch(() => [event.value?.title, event.value?.open_time, event.value?.close_time, event.value?.venue_name,
+  event.value?.format, event.value?.level_min, event.value?.level_max, route.fullPath], () => {
+  if (inWeChat && event.value && !event.value.legacy && String(event.value.id) === route.params.id) {
+    wechatShare = setWeChatEventShare(eventShareData(event.value, shareUrl));
+  }
+});
+onBeforeUnmount(() => setWeChatEventShare(null));
 
 async function load() {
   event.value = await clubApi(endpoint);
@@ -195,16 +204,27 @@ async function copy() {
     notice.value = '链接已复制，可发给俱乐部会员。';
   } catch {
     manualLink.value = true;
-    notice.value = '可长按链接复制，或使用微信右上角菜单分享。';
+    notice.value = '可长按链接复制。';
   }
 }
 async function share() {
+  if (inWeChat) {
+    const current = wechatShare;
+    notice.value = '正在准备微信分享…';
+    const ready = await current;
+    if (current === wechatShare) {
+      notice.value = ready ? '请点微信右上角「⋯」，选择发送给朋友或群聊。' :
+        '卡片暂不可用，可通过微信右上角转发链接，或点「复制链接」。';
+    }
+    return;
+  }
   if (!navigator.share) {
     await copy();
     return;
   }
   try {
-    await navigator.share({ title: '常网俱乐部 · 球局邀请', url: shareUrl });
+    const { title, desc } = eventShareData(event.value, shareUrl);
+    await navigator.share({ title, text: desc, url: shareUrl });
   } catch (failure) {
     if (failure.name !== 'AbortError') await copy();
   }
