@@ -6,13 +6,13 @@ from ..bookings import remove_wait
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import booking_open, club_now
-from .common import token_verify_member
+from .common import session_parameter, token_verify_member
 
 router = APIRouter(prefix="/api/waiting", tags=["waiting"])
 
 
 @router.post("/waitCreate")
-def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: bool = Query(False)):
+def wait_create(token: str = session_parameter, action_id: int = Query(...), borrow: bool = Query(False)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -54,7 +54,7 @@ def wait_create(token: str = Query(""), action_id: int = Query(...), borrow: boo
 
 
 @router.post("/waitDelete")
-def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
+def wait_delete(token: str = session_parameter, waiting_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -75,7 +75,7 @@ def wait_delete(token: str = Query(""), waiting_id: int = Query(...)):
 
 
 @router.post("/queryWaiting")
-def query_waiting(token: str = Query("")):
+def query_waiting(token: str = session_parameter):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:

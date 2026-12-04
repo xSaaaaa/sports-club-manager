@@ -29,7 +29,6 @@
 </template>
 
 <script>
-import Cookies from 'js-cookie';
 import { layer } from '@layui/layui-vue';
 
 export default {
@@ -41,7 +40,7 @@ export default {
   created() { this.loadStaff(); },
   methods: {
     async loadStaff() {
-      const body = new URLSearchParams({ token: Cookies.get('admin_token'), name: this.search });
+      const body = new URLSearchParams({ name: this.search });
       try {
         const { data } = await this.$http.post('/member/queryStaffMembers', body);
         if (data.status < 0) return this.$clear();
@@ -56,7 +55,7 @@ export default {
       }
       this.busy = true;
       const body = new URLSearchParams({
-        ...form, token: Cookies.get('admin_token'),
+        ...form,
         date: form.open_time.slice(0, 10), time_range: form.open_time.slice(11) + ' – ' + form.close_time.slice(11)
       });
       try {

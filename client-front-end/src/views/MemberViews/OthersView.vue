@@ -61,7 +61,6 @@
 </template>
 
 <script>
-import Cookies from "js-cookie";
 import {showConfirmDialog, showFailToast, showSuccessToast} from "vant";
 
 export default {
@@ -105,7 +104,7 @@ export default {
       }).then(() => {
         this.loading = true;
         this.buttonDisabled = true;
-        this.$http.post('/waiting/waitDelete?token='+Cookies.get('token')
+        this.$http.post('/waiting/waitDelete'
             +`&waiting_id=${this.currentId}`)
             .then(response => {
               this.loading = false;
@@ -150,7 +149,7 @@ export default {
             'After refusing to accept the transfer, the other party will need to initiate the transfer again. Please consider carefully.',
       }).then(() => {
         this.loading = true;
-        this.$http.post(`transfer/refuseTransfer?token=${Cookies.get('token')}&transfer_id=${this.currentId}`)
+        this.$http.post(`transfer/refuseTransfer?transfer_id=${this.currentId}`)
             .then(response => {
               this.loading = false;
               if(response.status !== 200){
@@ -186,7 +185,7 @@ export default {
     onAcceptClick(id){
       this.loading = true;
       this.currentId = id;
-      this.$http.post(`transfer/acceptTransfer?token=${Cookies.get('token')}&transfer_id=${this.currentId}`)
+      this.$http.post(`transfer/acceptTransfer?transfer_id=${this.currentId}`)
           .then(response => {
             this.loading = false;
             if(response.status !== 200){
@@ -223,7 +222,7 @@ export default {
     },
     onWaitingRefresh(){
       this.waitingRefresh = true;
-      this.$http.post('/waiting/queryWaiting?token='+Cookies.get('token'))
+      this.$http.post('/waiting/queryWaiting')
           .then(response => {
             this.loading = false;
 
@@ -238,7 +237,7 @@ export default {
     },
     onTransferRefresh(){
       this.transferRefresh = true;
-      this.$http.post('/transfer/queryTransfer?token='+Cookies.get('token'))
+      this.$http.post('/transfer/queryTransfer')
           .then(response => {
             this.loading = false;
             if(response.status === 200 && response.data.status > 0)

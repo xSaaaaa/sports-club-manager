@@ -4,14 +4,15 @@ from secrets import token_hex, token_urlsafe
 from time import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..bookings import apply_membership_change
 from ..club import ClubToken, Level, Reason, administrator, audit, member, notify
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..schedule import club_now, local_datetime
-from ..utils import EMAIL_PATTERN, PASSWORD_PATTERN, hash_password, password_matches
+from ..sessions import issue_session, start_session_cookie
+from ..utils import EMAIL_PATTERN, hash_password, password_error, password_matches
 from .common import login_common, staff_admin
 
 router = APIRouter(prefix="/api/club", tags=["会员"])
@@ -34,7 +35,7 @@ class Profile(BaseModel):
 
 
 class Application(Profile, Login):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
     invite_code: str = Field(min_length=1, max_length=100)
     email: str = Field(default="", max_length=100)
@@ -48,11 +49,13 @@ def public_profile(user):
 
 
 @router.post("/login")
-def login(data: Login):
-    status, token = login_common(data.username.strip(), data.password, admin=False, application=True)
+def login(data: Login, response: Response):
+    status, token = login_common(data.username.strip(), data.password, admin=False, application=True, response=response)
     if not token:
+        if status == 0:
+            raise HTTPException(403, "账号已停用，请联系俱乐部")
         raise HTTPException(401, "账号或密码有误")
-    return {"token": token, "membership": MEMBERSHIP[status]}
+    return {"membership": MEMBERSHIP[status]}
 
 
 def digest(value):
@@ -83,24 +86,30 @@ def consume_invite(conn, invite_code, request, username):
 
 
 @router.post("/apply")
-def apply(data: Application, request: Request):
+def apply(data: Application, request: Request, response: Response):
     username = data.username.strip()
     name = data.name.strip()
     email = data.email.strip()
-    if (not username or not name or not PASSWORD_PATTERN.fullmatch(data.password)
-            or (email and not EMAIL_PATTERN.fullmatch(email))):
-        raise HTTPException(422, "请填写账号、昵称和符合要求的密码")
+    errors = {
+        "username": "" if username else "请输入账号",
+        "name": "" if name else "请输入姓名或昵称",
+        "email": "邮箱格式不正确" if email and not EMAIL_PATTERN.fullmatch(email) else "",
+        "password": password_error(data.password),
+    }
+    errors = {field: message for field, message in errors.items() if message}
+    if errors:
+        raise HTTPException(422, {"message": "请检查注册信息", "errors": errors})
     with tx() as conn:
         prior = fetch_one(conn, "SELECT id,state,password FROM users WHERE username=:username", {"username": username})
     if prior and (prior["state"] != -3 or not password_matches(data.password, prior["password"])):
-        raise HTTPException(409, "该账号无法提交新申请")
+        raise HTTPException(409, {"message": "请更换账号或检查原账号密码", "errors": {"username": "该账号已被使用"}})
     encoded = prior["password"] if prior else hash_password(data.password)
     values = {"username": username, "password": encoded, "name": name, "email": email,
               "tennis_level": data.tennis_level, "district": data.district.strip(), "member": token_hex(5).upper()}
     with tx(write=True) as conn:
         current = fetch_one(conn, "SELECT id,state,password FROM users WHERE username=:username", values)
         if current != prior:
-            raise HTTPException(409, "账号状态已更新，请重试")
+            raise HTTPException(409, {"message": "请检查账号后重试", "errors": {"username": "账号已被使用或状态已更新"}})
         error = consume_invite(conn, data.invite_code, request, username)
         if not error:
             if prior:
@@ -118,8 +127,10 @@ def apply(data: Application, request: Request):
                 """, values)
                 uid = fetch_one(conn, "SELECT last_insert_rowid() AS id")["id"]
             audit(conn, uid, "invite_enrolled", uid, {"reapplied": bool(prior)})
-            return {"membership": "active"}
-    raise HTTPException(*error)
+            token = issue_session(conn, uid)
+            start_session_cookie(response, conn, token)
+            return {"membership": "active", "username": username}
+    raise HTTPException(error[0], {"message": "邀请码验证失败", "errors": {"invite_code": error[1]}})
 
 
 @router.get("/me")

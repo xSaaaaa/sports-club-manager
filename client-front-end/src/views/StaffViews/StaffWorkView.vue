@@ -62,7 +62,6 @@
 
 <script>
 import {showFailToast, showSuccessToast} from "vant";
-import Cookies from "js-cookie";
 export default {
   data(){
     return {
@@ -79,7 +78,7 @@ export default {
   methods:{
     onRefresh(){
       this.isLoading = true;
-      this.$http.post('/staff/queryAction?token='+Cookies.get('token'))
+      this.$http.post('/staff/queryAction')
           .then(response => {
             if(response.status === 200 && response.data.status === 1)
               this.workList = response.data.data;
@@ -94,7 +93,7 @@ export default {
     },
     onBeginClick(index){
       this.disabled = true;
-      this.$http.post(`/staff/startSign?token=${Cookies.get('token')}&action_id=${this.workList[index].id}`)
+      this.$http.post(`/staff/startSign?action_id=${this.workList[index].id}`)
           .then(response => {
             if(response.status !== 200)
               showFailToast("系统错误");
@@ -122,7 +121,7 @@ export default {
     },
     onEndClick(index){
       this.disabled = true;
-      this.$http.post(`/staff/stopAction?token=${Cookies.get('token')}&action_id=${this.workList[index].id}`)
+      this.$http.post(`/staff/stopAction?action_id=${this.workList[index].id}`)
           .then(response => {
             if(response.status !== 200)
               showFailToast("系统错误");
@@ -150,7 +149,7 @@ export default {
     },
     onMemberQuery(index){
       this.disabled = true;
-      this.$http.post(`/staff/queryActionMember?token=${Cookies.get('token')}&action_id=${this.workList[index].id}`)
+      this.$http.post(`/staff/queryActionMember?action_id=${this.workList[index].id}`)
           .then(response => {
             if(response.status === 200 && response.data.status === 1){
               this.workList[index].action_member_list = response.data.data;

@@ -10,7 +10,7 @@ from ..db import exec_one, fetch_one, tx
 from ..email_service import send_reset_email
 from ..response import vo
 from .common import replace_password
-from ..utils import hash_password, parse_maybe_datetime, EMAIL_PATTERN, PASSWORD_PATTERN
+from ..utils import hash_password, parse_maybe_datetime, EMAIL_PATTERN, password_error
 
 router = APIRouter(prefix="/api/find", tags=["find"])
 
@@ -40,7 +40,7 @@ def send_reset_email_api(
         return accepted
     with tx(write=True) as conn:
         user = fetch_one(conn, "select id, name, email, state from users where username=:name", {"name": username})
-        if not user or user["state"] not in (1, 2, 3):
+        if not user or user["state"] not in (-3, -1, 1, 2, 3, 4):
             return accepted
         address = (user.get("email") or "").strip()
         if address.casefold() != email.strip().casefold():
@@ -76,14 +76,14 @@ def deliver_reset_code(uid: int, address: str, name: str, code: str, stored_code
 
 @router.post("/resetPassword")
 def reset_password(code: str = Query("", max_length=128), password: str = Query("")):
-    if len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password):
-        return vo(-2, "Password Invalid!")
+    if error := password_error(password):
+        return vo(-2, error)
     if not code.strip():
         return vo(-2, "Not Found")
 
     params = {"code": sha256(code.strip().encode()).hexdigest()}
     lookup = """select v.user_id, v.out_time from verifycode v
-                join users u on u.ID=v.user_id where v.code=:code and u.state in (1,2,3)"""
+                join users u on u.ID=v.user_id where v.code=:code and u.state in (-3,-1,1,2,3,4)"""
     with tx() as conn:
         reservation = fetch_one(conn, lookup, params)
     expires = parse_maybe_datetime(reservation["out_time"]) if reservation else None

@@ -38,7 +38,7 @@ See `.env.example` for all options. Key settings:
 
 ## API Style
 - Most endpoints: `POST` + QueryString params → `{ "status": int, "data": ... }`
-- Token auth: `UUID token + tokens table + out_time`
+- Browser auth uses separate member and administrator cookies backed by hashed sessions. See [account authentication](../docs/ACCOUNT_AUTH.md).
 
 ## Docker
 

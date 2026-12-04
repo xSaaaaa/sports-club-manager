@@ -29,17 +29,16 @@ def test_user_login_success(client, monkeypatch):
             return {"id": 1, "password": "scrypt$test", "state": 2}
         return None
 
-    called = {"exec": 0}
-
     monkeypatch.setattr(common, "fetch_one", fake_fetch_one)
-    monkeypatch.setattr(common, "exec_one", lambda *_args, **_kwargs: called.__setitem__("exec", called["exec"] + 1) or 1)
-    monkeypatch.setattr(common, "password_matches", lambda _password, _hash: True)
-    monkeypatch.setattr(common, "new_token", lambda: "tok-user")
+    monkeypatch.setattr(common, "password_matches", lambda *_args: True)
+    monkeypatch.setattr(common, "issue_session", lambda *_args, **_options: "tok-user")
+    monkeypatch.setattr(common, "start_session_cookie", lambda response, *_args, **_options:
+                        response.set_cookie("club_member_session", "tok-user", httponly=True, secure=True))
 
     r = client.post("/api/user/login", params={"username": "u1", "password": "p1"})
     assert r.status_code == 200
-    assert r.json() == {"status": 2, "data": "tok-user"}
-    assert called["exec"] == 2
+    assert r.json() == {"status": 2, "data": None}
+    assert r.cookies["club_member_session"] == "tok-user"
 
 
 def test_user_verify_uses_token_verify(client, monkeypatch):
@@ -62,7 +61,7 @@ def test_change_password_invalid_format(client):
 
 def test_logout_token_not_found(client, monkeypatch):
     monkeypatch.setattr(user_api, "tx", _fake_tx)
-    monkeypatch.setattr(user_api, "fetch_one", lambda *_args, **_kwargs: {"c": 0})
+    monkeypatch.setattr(user_api, "revoke_session", lambda *_args, **_kwargs: 0)
 
     r = client.post("/api/user/logout", params={"token": "none"})
     assert r.status_code == 200

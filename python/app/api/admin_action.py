@@ -8,7 +8,7 @@ from ..db import exec_one, fetch_all, fetch_one, tx
 from ..member_events import conflicts
 from ..response import vo
 from ..schedule import booking_open, club_now, event_times
-from .common import token_verify_admin
+from .common import session_parameter, token_verify_admin
 
 router = APIRouter(prefix="/admin/api/action", tags=["admin-action"])
 
@@ -39,7 +39,7 @@ def _action_to_dict(row: dict) -> dict:
 
 @router.post("/create")
 def create_action(
-    token: str = Query(""),
+    token: str = session_parameter,
     title: str = Query("", max_length=80),
     place: str = Query("", max_length=80),
     time_range: str = Query(""),
@@ -102,7 +102,7 @@ def create_action(
 
 @router.post("/queryActions")
 def query_actions(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     state: int = Query(0),
     page_size: int = Query(10, ge=1, le=100),
@@ -134,7 +134,7 @@ def query_actions(
 
 
 @router.post("/deleteAction")
-def delete_action(token: str = Query(""), action_id: int = Query(...)):
+def delete_action(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -152,7 +152,7 @@ def delete_action(token: str = Query(""), action_id: int = Query(...)):
 
 @router.post("/update")
 def update_action(
-    token: str = Query(""),
+    token: str = session_parameter,
     id: int = Query(...),
     title: str = Query("", max_length=80),
     place: str = Query("", max_length=80),
@@ -245,7 +245,7 @@ def update_action(
 
 
 @router.post("/releaseAction")
-def release_action(token: str = Query(""), action_id: int = Query(...)):
+def release_action(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -270,7 +270,7 @@ def release_action(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/stopRegisterAction")
-def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
+def stop_register_action(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -289,7 +289,7 @@ def stop_register_action(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/stopAction")
-def stop_action(token: str = Query(""), action_id: int = Query(...)):
+def stop_action(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -313,7 +313,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/reSign")
-def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str = Query("")):
+def resign(token: str = session_parameter, record_id: int = Query(...), sign_code: str = Query("")):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -341,7 +341,7 @@ def resign(token: str = Query(""), record_id: int = Query(...), sign_code: str =
 
 
 @router.post("/queryActionMembers")
-def query_action_members(token: str = Query(""), action_id: int = Query(...)):
+def query_action_members(token: str = session_parameter, action_id: int = Query(...)):
     with tx() as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -353,7 +353,7 @@ def query_action_members(token: str = Query(""), action_id: int = Query(...)):
 
 @router.post("/queryRecords")
 def query_records(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     title: str = Query("", max_length=80),
     page_size: int = Query(10, ge=1, le=100),
@@ -384,7 +384,7 @@ def query_records(
 
 @router.post("/queryWorkRecords")
 def query_work_records(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     title: str = Query("", max_length=80),
     page_size: int = Query(10, ge=1, le=100),

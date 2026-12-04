@@ -3,6 +3,8 @@
 - [V1.1 产品规格与需求差异](PRD.md)
 - [V1.1 Web API](API_V1_1.md)
 - [架构](ARCHITECTURE.md)
+- [账号和会话](ACCOUNT_AUTH.md)
+- [账号认证验收](ACCEPTANCE_ACCOUNTS.md)
 - [V1.1 SQLite 迁移](MIGRATION_V1_1.md)
 - [部署及回滚](DEPLOYMENT.md)
 - [管理员运营手册](OPERATIONS.md)

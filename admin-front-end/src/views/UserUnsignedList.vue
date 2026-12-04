@@ -98,7 +98,6 @@
 
 <script>
 import {layer} from "@layui/layui-vue";
-import Cookies from "js-cookie";
 
 export default {
   beforeRouteLeave (to, from, next) {
@@ -171,7 +170,7 @@ export default {
         this.query.student_id = this.preQuery.student_id;
         this.loading = true;
       }
-      this.$http.post(`/member/queryUnsignedMembers?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}
+      this.$http.post(`/member/queryUnsignedMembers?name=${encodeURIComponent(this.query.name)}
 &student_id=${encodeURIComponent(this.query.student_id)}&page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){
@@ -226,7 +225,7 @@ export default {
         return;
       }
       this.disabled = true;
-      this.$http.post(`/member/updateUserInf?token=${Cookies.get('admin_token')}&id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
+      this.$http.post(`/member/updateUserInf?id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
 &card_id=${encodeURIComponent(this.editUserInf.card_id)}&phone=${encodeURIComponent(this.editUserInf.phone)}&state=${encodeURIComponent(this.editUserInf.state)}&wechat_id=${encodeURIComponent(this.editUserInf.wechat_id)}\
 &email=${encodeURIComponent(this.editUserInf.email)}&student_id=${encodeURIComponent(this.editUserInf.student_id)}`)
           .then(res => {
@@ -279,7 +278,7 @@ export default {
               {text:'确认', callback: (id) => {
                   layer.close(id);
                   this.disabled = true;
-                  this.$http.post(`/member/clearUserUnsigned?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/member/clearUserUnsigned?user_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {
@@ -334,7 +333,7 @@ export default {
               {text:'确认', callback: (id) => {
                   layer.close(id);
                   this.disabled = true;
-                  this.$http.post(`/member/resetUserUnsigned?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/member/resetUserUnsigned?user_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {

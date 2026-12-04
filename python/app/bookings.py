@@ -93,9 +93,12 @@ def release_booking(conn, record: dict, action: dict, now, reason: str) -> None:
 
 def apply_membership_change(conn, uid: int, state: int) -> None:
     params = {"uid": uid, "state": state}
+    before = fetch_one(conn, "SELECT state FROM users WHERE id=:uid", params)
     exec_one(conn, "update users set state=:state where ID=:uid", params)
     for table in ("tokens", "equipment", "verifycode"):
         exec_one(conn, f"delete from {table} where user_id=:uid", params)
+    if before and not (before["state"] == -1 and state in (-3, 2)):
+        exec_one(conn, "DELETE FROM club_sessions WHERE user_id=:uid", params)
 
     if state in (2, 3, 4):
         return

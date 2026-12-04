@@ -4,13 +4,16 @@ import json
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from pydantic import Field, StringConstraints
 
 from .api.common import active_member, session_user, token_verify_admin
 from .db import exec_one, fetch_one
+from .sessions import legacy_session
+from .settings import settings
 
-def club_token(value: Annotated[str, Header(alias="X-Club-Token", max_length=128)] = "") -> str:
+def club_token(request: Request) -> str:
+    value = (request.headers.get("X-Club-Token") if not settings.production else "") or legacy_session(request)
     if not value:
         raise HTTPException(401, "请先登录")
     return value

@@ -70,10 +70,14 @@
     <div style="padding: 20px;">
       <lay-form :model="changeInf" required>
         <lay-form-item label="新密码" prop="password" label-width="130px">
-          <lay-input v-model="changeInf.new_pass" type="password">></lay-input>
+          <input v-model="changeInf.new_pass" :type="passwordVisible ? 'text' : 'password'" autocomplete="new-password">
+          <p>{{ passwordHint }}</p>
+          <p v-if="changeInf.new_pass && passwordError(changeInf.new_pass)" role="status">{{ passwordError(changeInf.new_pass) }}</p>
         </lay-form-item>
         <lay-form-item label="确认密码" prop="password" label-width="130px">
-          <lay-input v-model="changeInf.cfm_pass" type="password">></lay-input>
+          <input v-model="changeInf.cfm_pass" :type="passwordVisible ? 'text' : 'password'" autocomplete="new-password">
+          <p v-if="changeInf.cfm_pass && changeInf.new_pass !== changeInf.cfm_pass" role="status">两次输入的密码不一致</p>
+          <button type="button" :aria-pressed="passwordVisible" @click="passwordVisible = !passwordVisible">{{ passwordVisible ? '隐藏密码' : '显示密码' }}</button>
         </lay-form-item>
         <div style="text-align: right">
           <lay-button style="margin-top: 10px;" @click="this.changePasswordShow = false"><lay-icon type="layui-icon-close"/> 取消</lay-button>
@@ -129,8 +133,8 @@
 </template>
 
 <script>
+import { passwordError, passwordHint } from "@/password";
 import {layer} from "@layui/layui-vue";
-import Cookies from "js-cookie";
 
 export default {
   created() {
@@ -190,6 +194,8 @@ export default {
         email: '',
         card_id: '',
       },
+      passwordHint,
+      passwordVisible: false,
       changeInf:{
         new_pass:'',
         cfm_pass:''
@@ -201,6 +207,7 @@ export default {
     };
   },
   methods: {
+    passwordError,
     change() {
       this.queryData();
     },
@@ -216,7 +223,7 @@ export default {
           this.page.current = 1;
         }
       }
-      this.$http.post(`/member/queryMembers?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}&state=${this.query.state}
+      this.$http.post(`/member/queryMembers?name=${encodeURIComponent(this.query.name)}&state=${this.query.state}
 &student_id=${encodeURIComponent(this.query.student_id)}&page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){
@@ -302,7 +309,7 @@ export default {
     },
     onConfirmUpdateUser(){
       this.disabled = true;
-      this.$http.post(`/member/updateUserInf?token=${Cookies.get('admin_token')}&id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
+      this.$http.post(`/member/updateUserInf?id=${this.editUserInf.id}&username=${encodeURIComponent(this.editUserInf.username)}&name=${encodeURIComponent(this.editUserInf.name)}\
 &card_id=${encodeURIComponent(this.editUserInf.card_id)}&phone=${encodeURIComponent(this.editUserInf.phone)}&state=${encodeURIComponent(this.editUserInf.state)}&wechat_id=${encodeURIComponent(this.editUserInf.wechat_id)}\
 &email=${encodeURIComponent(this.editUserInf.email)}&student_id=${encodeURIComponent(this.editUserInf.student_id)}`)
           .then(res => {
@@ -355,14 +362,9 @@ export default {
         layer.msg('The password entered twice is not the same.', {icon: 7, time: 1500});
         return;
       }
-      const pattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[$@$!%*?&])[A-Za-z\d$@$!%*?&]{8,}/;
-      if(pattern.test(this.changeInf.new_pass) === false){
-        this.disabled = false;
-        layer.msg("The currently set password does not meet the rules: The password must be at least 8 characters long and contain uppercase and lowercase letters, numbers, and special symbols"
-            , {icon:7, time: 1500});
-        return;
-      }
-      this.$http.post(`/member/updateUserPassword?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[this.currentIndex].id}&password=${this.changeInf.new_pass}`)
+      if (passwordError(this.changeInf.new_pass)) return;
+      const body = new URLSearchParams({ user_id: this.dataSource[this.currentIndex].id, password: this.changeInf.new_pass });
+      this.$http.post('/member/updateUserPassword', body)
           .then(res => {
             if(res.status === 200){
               if(res.data.status === -2) {
@@ -402,7 +404,7 @@ export default {
             btn: [
               {text:'确认', callback: (id) => {
                   layer.close(id);
-                  this.$http.post(`/member/deleteUser?token=${Cookies.get('admin_token')}&user_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/member/deleteUser?user_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {

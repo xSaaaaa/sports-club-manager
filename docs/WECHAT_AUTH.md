@@ -24,7 +24,7 @@ V1.1 微信新账号申请同样需要有效邀请码、昵称及自评水平。
 2. 设 `PUBLIC_ORIGIN=https://club.tennis.autokraft.cn`、`WECHAT_OA_APP_ID` 和 `WECHAT_SHARE_ENABLED=true`，在权限为 `0600` 的 `.env.secrets` 中设置 `WECHAT_OA_SECRET`。仅启用分享时设 `WECHAT_OA_LOGIN_ENABLED=false`。应用配置变更需重建后端容器。
 3. 公网网关覆盖沿用仓库 `deploy/nginx.conf` 的会员入口 CSP，允许微信官方 SDK 的主、备用 CDN。网关绑定校验文件时只开放公众号生成的具体根路径。
 
-球局详情在正常会员的数据加载后异步调用 `POST /api/wechat/js-sdk`。接口按配置的精确 HTTPS 源校验页面 URL，保留微信附加的查询参数，去掉片段。单进程在内存中按有效期缓存公众号 token 和 ticket，并合并并发刷新。iOS 微信使用 Vue 接管前的首个 URL 签名，其他微信使用当前 URL。切换球局时更新卡片，离开详情时恢复俱乐部通用分享。
+球局详情在正常会员的数据加载后异步调用 `POST /api/wechat/js-sdk`，使用会员 Cookie 和 `X-Club-Request: 1`。接口按配置的精确 HTTPS 源校验页面 URL，保留微信附加的查询参数，去掉片段。单进程在内存中按有效期缓存公众号 token 和 ticket，并合并并发刷新。iOS 微信使用 Vue 接管前的首个 URL 签名，其他微信使用当前 URL。切换球局时更新卡片，离开详情时恢复俱乐部通用分享。
 
 在权限为 `0600` 的 `.env.secrets` 中设置独立的 `EVENT_SHARE_SECRET`，使用至少 32 字符的随机秘密。正常会员的分享按钮会获取指定球局的签名邀请链接。FastAPI 对匿名访客直接返回含 Open Graph 的邀请 HTML，展示标题、北京时间、场馆、类型、水平和俱乐部球场封面。同一个邀请 URL 供浏览器系统分享、微信 SDK 和复制链接使用。分享按钮在微信内直接打开邀请页，可从右上角转发。
 

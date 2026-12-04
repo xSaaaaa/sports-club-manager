@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import Cookies from "js-cookie";
 import ClubHome from '@/views/MemberViews/ClubHome.vue';
-import { clubApi, eventReturn } from '@/clubApi';
+import { clubApi, memberReturn } from '@/clubApi';
 import RegisterView from '@/views/RegisterView.vue';
 import LoginView from "@/views/LoginView.vue";
 import LoginInbox from "@/views/LoginInbox.vue";
@@ -85,18 +84,18 @@ router.beforeEach(async (to) => {
   if (to.meta && to.meta.title) {
     document.title = to.meta.title; // 设置页面标题
   }
-  if (!to.meta.club) return;
-  const next = eventReturn(to.path) || undefined;
-  if (!Cookies.get('token')) return { name: 'login', query: { next } };
+  if (!to.meta.club && to.name !== 'login') return;
+  const next = memberReturn(to.meta.club ? to.path : to.query.next) || undefined;
   try {
-    const user = await clubApi('/me');
+    const user = await clubApi('/me', { activity: true });
+    if (to.name === 'login') {
+      return user.membership === 'active' ? next || '/main' : { path: '/main/mine', query: { next } };
+    }
     if (to.meta.active && user.membership !== 'active') return { path: '/main/mine', query: { next } };
   } catch (failure) {
-    if (failure.status === 401) {
-      Cookies.remove('token');
+    if (failure.status === 401 && to.meta.club) {
       return { name: 'login', query: { next } };
     }
-    if (to.path !== '/main/mine') return '/main/mine';
   }
 });
 export default router

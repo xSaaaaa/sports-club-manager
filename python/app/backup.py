@@ -38,7 +38,10 @@ def main():
                 raise SystemExit("Stop the backend and verify its database was closed cleanly")
         # Restoring a snapshot must not resurrect sessions or OAuth handoffs.
         with closing(sqlite3.connect(snapshot)) as restored, restored:
-            for table in ("tokens", "oauth_flows", "verifycode"):
+            tables = {row[0] for row in restored.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            for table in ("tokens", "club_sessions", "oauth_flows", "verifycode"):
+                if table not in tables:
+                    continue
                 restored.execute(f"DELETE FROM {table}")
         snapshot.chmod(0o600)
         os.replace(snapshot, target)

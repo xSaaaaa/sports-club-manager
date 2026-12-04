@@ -143,7 +143,6 @@
 
 <script>
 import {layer} from "@layui/layui-vue";
-import Cookies from "js-cookie";
 import jsQR from "jsqr";
 
 export default {
@@ -235,7 +234,7 @@ export default {
     queryMemberData(val){
       this.loading = true;
       this.queryMemberTitle = this.dataSource[val].title + ' — Participants'
-      this.$http.post(`/action/queryActionMembers?token=${Cookies.get('admin_token')}&action_id=${this.dataSource[val].id}`)
+      this.$http.post(`/action/queryActionMembers?action_id=${this.dataSource[val].id}`)
           .then(res => {
             if(res.status !== 200){
               layer.msg('系统错误', {icon: 2, time: 1500});
@@ -274,7 +273,7 @@ export default {
         }
         this.loading = true;
       }
-      this.$http.post(`/action/queryActions?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}&state=${this.query.state}
+      this.$http.post(`/action/queryActions?name=${encodeURIComponent(this.query.name)}&state=${this.query.state}
 &page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){
@@ -321,7 +320,7 @@ export default {
         obj.borrow_name = "No";
     },
     onQueryNameChange(){
-      this.$http.post(`/member/queryStaffMembers?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.search_name)}&select_id=${this.actionInf.staff_user_id}`)
+      this.$http.post(`/member/queryStaffMembers?name=${encodeURIComponent(this.search_name)}&select_id=${this.actionInf.staff_user_id}`)
           .then(res => {
             if(res.status !== 200){
               layer.msg('系统错误', {icon: 2, time: 1500});
@@ -405,7 +404,7 @@ export default {
         return;
       }
       this.disabled = true;
-      this.$http.post(`/action/update?token=${Cookies.get('admin_token')}&id=${this.actionInf.id}&title=${encodeURIComponent(this.actionInf.title)}&place=${encodeURIComponent(this.actionInf.place)}
+      this.$http.post(`/action/update?id=${this.actionInf.id}&title=${encodeURIComponent(this.actionInf.title)}&place=${encodeURIComponent(this.actionInf.place)}
 &time_range=${encodeURIComponent(this.actionInf.time_range)}&date=${encodeURIComponent(this.actionInf.date)}&max_num=${encodeURIComponent(this.actionInf.max_num)}&close_time=${encodeURIComponent(this.actionInf.submit_close_time)}
 &registration_deadline=${encodeURIComponent(this.actionInf.registration_deadline || "")}&format=${encodeURIComponent(this.actionInf.format || '')}&level=${encodeURIComponent(this.actionInf.level || '')}&fee=${encodeURIComponent(this.actionInf.fee || '')}&description=${encodeURIComponent(this.actionInf.description || '')}&rules=${encodeURIComponent(this.actionInf.rules || '')}&wechat_url=${encodeURIComponent(this.actionInf.wechat_url)}&staff_user_id=${encodeURIComponent(this.actionInf.staff_user_id)}&open_time=${encodeURIComponent(this.actionInf.submit_open_time)}`)
           .then(res => {
@@ -462,7 +461,7 @@ export default {
               {text:'删除', callback: (id) => {
                   this.disabled = true;
                   layer.close(id);
-                  this.$http.post(`/action/deleteAction?token=${Cookies.get('admin_token')}&action_id=${this.dataSource[index].id}`)
+                  this.$http.post(`/action/deleteAction?action_id=${this.dataSource[index].id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {
@@ -522,7 +521,7 @@ export default {
     },
     onContinueReleaseAction(){
       this.disabled = true;
-      this.$http.post(`/action/releaseAction?token=${Cookies.get('admin_token')}&action_id=${this.actionInf.id}`)
+      this.$http.post(`/action/releaseAction?action_id=${this.actionInf.id}`)
           .then(res => {
             if(res.status === 200){
               if(res.data.status === -2) {
@@ -568,7 +567,7 @@ export default {
               {text:'关闭', callback: (id) => {
                   this.disabled = true;
                   layer.close(id);
-                  this.$http.post(`/action/stopRegisterAction?token=${Cookies.get('admin_token')}&action_id=${this.actionInf.id}`)
+                  this.$http.post(`/action/stopRegisterAction?action_id=${this.actionInf.id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {
@@ -619,7 +618,7 @@ export default {
               {text:'Terminate', callback: (id) => {
                   this.disabled = true;
                   layer.close(id);
-                  this.$http.post(`/action/stopAction?token=${Cookies.get('admin_token')}&action_id=${this.actionInf.id}`)
+                  this.$http.post(`/action/stopAction?action_id=${this.actionInf.id}`)
                       .then(res => {
                         if(res.status === 200){
                           if(res.data.status === -2) {

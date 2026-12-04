@@ -113,7 +113,6 @@
 <script>
 import VueQrcode from "vue-qrcode";
 import {showConfirmDialog, showFailToast, showSuccessToast} from 'vant';
-import Cookies from "js-cookie";
 
 export default {
   components: {VueQrcode},
@@ -140,7 +139,7 @@ export default {
   methods: {
     onRefresh() {
       this.isLoading = true;
-      this.$http.post('/action/queryRecord?token='+Cookies.get('token'))
+      this.$http.post('/action/queryRecord')
           .then(response => {
             this.loading = false;
             this.isLoading = false;
@@ -174,7 +173,7 @@ export default {
       }).then(() => {
             this.buttonDisabled = true;
             this.loading = true;
-            this.$http.post('/action/cancelAction?token='+Cookies.get('token')
+            this.$http.post('/action/cancelAction'
                 +`&record_id=${this.currentId}`)
                 .then(response => {
                   this.loading = false;
@@ -215,7 +214,7 @@ export default {
       this.loading = true;
       this.currentId = id;
       this.buttonDisabled = true;
-      this.$http.post('/action/queryWechatGroup?token='+Cookies.get('token')
+      this.$http.post('/action/queryWechatGroup'
           +`&record_id=${this.currentId}`)
           .then(response => {
             this.loading = false;
@@ -250,7 +249,7 @@ export default {
       this.loading = true;
       this.isShow = false;
       this.buttonDisabled = true;
-      this.$http.post(`transfer/transferRecord?token=${Cookies.get('token')}&record_id=${this.currentId}
+      this.$http.post(`transfer/transferRecord?record_id=${this.currentId}
                            &receive_user=${encodeURIComponent(this.username)}`)
           .then(response => {
             this.loading = false;

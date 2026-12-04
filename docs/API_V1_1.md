@@ -1,6 +1,6 @@
 # V1.1 Web API
 
-新业务接口在 SQLite 部署启用，使用同源 JSON 请求和响应。登录返回会话，后续请求将令牌放在 `X-Club-Token`。球局时间接受带时区的 ISO 8601 或按北京时间解释的本地日期时间，排期字段返回 `+08:00`。通知和审计时间使用 UTC 数据库时间。日期和星期按北京时间。金额单位为人民币分，场馆和灯光费用按场、小时计，球局金额按人计。
+新业务接口在 SQLite 部署启用，使用同源 JSON 请求和响应。登录通过 `Set-Cookie` 签发持久 HttpOnly Cookie，后续由浏览器发送。写请求携带 `X-Club-Request: 1` 并校验来源。用户主动访问可携带 `X-Club-Activity: 1` 续期。球局时间接受带时区的 ISO 8601 或按北京时间解释的本地日期时间，排期字段返回 `+08:00`。通知和审计时间使用 UTC 数据库时间。日期和星期按北京时间。金额单位为人民币分，场馆和灯光费用按场、小时计，球局金额按人计。
 
 新增接口通过 HTTP 401、403、404、409、422、429 等状态与 `{"detail":"中文说明"}` 返回错误。参数验证另附 `fields`。旧 `/api/user`、`/api/action`、`/api/staff` 等兼容接口保留原信封及行为约束，邀请码申请使用新入口。自主球局使用下列专用报名、管理和签到 API。
 
@@ -10,8 +10,8 @@
 
 | 方法和路径 | 参数与行为 |
 | --- | --- |
-| POST `/login` | `username, password`，返回 `token, membership`。待审、拒绝和停用会员可登录查看本人状态。 |
-| POST `/apply` | `username, password, invite_code, name, tennis_level`，可选 `district, email`。首次注册或拒绝后使用原密码重新入会，成功后返回 `{"membership":"active"}`，角色为 `member`。 |
+| POST `/login` | `username, password`，签发成员 Cookie 并返回 `membership`。待审或未通过审核的账号可查看状态，确认账号密码后发现停用返回 HTTP 403。 |
+| POST `/apply` | `username, password, invite_code, name, tennis_level`，可选 `district, email`。首次注册或拒绝后使用原密码重新入会，成功后签发 Cookie 并返回 `membership, username`，角色为 `member`。业务字段错误通过 `detail.message` 和 `detail.errors` 返回。 |
 | GET / PUT `/me` | 查看本人资料。正常会员可更新 `name, tennis_level, district`。 |
 | GET `/notifications` | 选填 `before` 通知 ID，最多 50 项，返回 `items, unread`。 |
 | POST `/notifications/{id}/read` | 将本人通知标为已读，可安全重试。 |
@@ -38,7 +38,7 @@
 
 ## 平台维护
 
-以下路径相对于 `/admin/api/club`。向 `POST /admin/api/user/login` 提交表单账号密码，将返回的后台令牌放在 `X-Club-Token`。
+以下路径相对于 `/admin/api/club`。向 `POST /admin/api/user/login` 提交表单账号密码，由服务端签发独立的后台 Cookie。通过 `GET /admin/api/user/session` 验证，后台退出使用 `POST /admin/api/user/logout`。
 
 | 方法和路径 | 参数与行为 |
 | --- | --- |

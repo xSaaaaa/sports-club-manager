@@ -61,7 +61,7 @@ def _init_sqlite_schema() -> None:
                 conn.execute(text(statement))
         legacy = ("e16a0b342f7858669d605b120684254c", encrypt_md5("admin"))
         conn.exec_driver_sql(
-            "DELETE FROM tokens WHERE user_id IN (SELECT id FROM users WHERE username='admin' AND password IN (?, ?))",
+            "DELETE FROM club_sessions WHERE user_id IN (SELECT id FROM users WHERE username='admin' AND password IN (?, ?))",
             legacy,
         )
         conn.exec_driver_sql(
@@ -89,11 +89,12 @@ def migrate_tennis(conn: Connection) -> None:
             conn.exec_driver_sql(f"ALTER TABLE actions ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
     for statement in TENNIS_DDL:
         conn.exec_driver_sql(statement)
-    from .migrations import add_booking_constraints, add_checkin_opened
+    from .migrations import add_booking_constraints, add_checkin_opened, migrate_sessions
 
     if "checkin_opened" not in columns:
         add_checkin_opened(conn)
     add_booking_constraints(conn)
+    migrate_sessions(conn)
     from .member_events_migration import migrate_member_events
 
     migrate_member_events(conn)
@@ -151,3 +152,8 @@ def normalize_row(row: dict) -> dict:
 
 if settings.is_sqlite:
     _init_sqlite_schema()
+else:
+    from .migrations import migrate_sessions
+
+    with tx(write=True) as conn:
+        migrate_sessions(conn)

@@ -5,7 +5,6 @@ import router from './router'
 import store from './store'
 import VueQrcode from 'vue-qrcode'
 import QrReader from 'vue3-qr-reader'
-import Cookies from 'js-cookie'
 import axios from 'axios'
 
 import 'vant/lib/index.css'
@@ -16,6 +15,7 @@ axios.defaults.timeout = 8000
 // axios.defaults.baseURL = 'https://api.your-club.com/api'
 // axios.defaults.baseURL = 'http://localhost:8081/api'
 axios.defaults.baseURL = "/api"
+axios.defaults.headers.common['X-Club-Request'] = '1'
 
 
 // Move legacy API parameters into the POST body before the browser sends them.
@@ -35,62 +35,28 @@ const app = createApp(App)
     .use(store)
     .use(router)
     .use(Vant)
-    .use(Cookies)
     .use(QrReader)
     .component('vue-qrcode', VueQrcode)
 
 app.config.globalProperties.$http = axios
 
-app.config.globalProperties.$memberVerify = function (){
-    const token = Cookies.get('token');
-    if(token == null)
-    this.$router.push('/inbox');
-    else
-        this.$http.post('/user/verify?token=' + Cookies.get('token'))
-                  .then(response =>{
-                      if(response.status !== 200){
-                          Cookies.remove('token');
-                          this.$router.push('/inbox');
-                      }
-                      else if(response.data.status <= 0){
-                          showFailToast("账号状态已变更，请重新登录。\n");
-                          Cookies.remove('token');
-                          this.$router.push('/inbox');
-                      }
-                      else if(response.data.status > 3){
-                          Cookies.remove('token');
-                          this.$router.push('/inbox');
-                      }
-                  }).
-                  catch(error =>{
-                      Cookies.remove('token');
-                      this.$router.push('/inbox');
-                  });
+app.config.globalProperties.$memberVerify = async function () {
+    try {
+        const { data } = await axios.post('/user/verify');
+        if (data.status <= 0) await this.$router.push('/login');
+    } catch {
+        showFailToast('暂时无法验证登录状态');
+    }
 }
 
-app.config.globalProperties.$staffVerify = function (){
-    const token = Cookies.get("token");
-    if(token == null)
-        this.$router.push('/inbox');
-    else
-        this.$http.post('/user/verify?token=' + Cookies.get('token'))
-            .then(response =>{
-                if(response.status !== 200){
-                    Cookies.remove('token');
-                    this.$router.push('/inbox');
-                }
-                else if(response.data.status <= 0){
-                    showFailToast("账号状态已变更，请重新登录。\n");
-                    Cookies.remove('token');
-                    this.$router.push('/inbox');
-                }
-                else if(response.data.data.state > 0 && response.data.data.state < 3)
-                    this.$router.push('/main');
-            }).
-        catch(error =>{
-            Cookies.remove('token');
-            this.$router.push('/inbox');
-        });
+app.config.globalProperties.$staffVerify = async function () {
+    try {
+        const { data } = await axios.post('/user/verify');
+        if (data.status <= 0) await this.$router.push('/login');
+        else if (data.data.state !== 3) await this.$router.push('/main');
+    } catch {
+        showFailToast('暂时无法验证登录状态');
+    }
 }
 
 app.mount('#app')

@@ -10,13 +10,13 @@ from ..member_events import conflicts
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import club_now, transfer_open
-from .common import token_verify_member
+from .common import session_parameter, token_verify_member
 
 router = APIRouter(prefix="/api/transfer", tags=["transfer"])
 
 
 @router.post("/queryTransfer")
-def query_transfer(token: str = Query("")):
+def query_transfer(token: str = session_parameter):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -38,7 +38,7 @@ def query_transfer(token: str = Query("")):
 
 
 @router.post("/transferRecord")
-def transfer_record(token: str = Query(""), record_id: int = Query(...), receive_user: str = Query("")):
+def transfer_record(token: str = session_parameter, record_id: int = Query(...), receive_user: str = Query("")):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -80,7 +80,7 @@ def transfer_record(token: str = Query(""), record_id: int = Query(...), receive
 
 
 @router.post("/acceptTransfer")
-def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
+def accept_transfer(token: str = session_parameter, transfer_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -134,7 +134,7 @@ def accept_transfer(token: str = Query(""), transfer_id: int = Query(...)):
 
 
 @router.post("/refuseTransfer")
-def refuse_transfer(token: str = Query(""), transfer_id: int = Query(...)):
+def refuse_transfer(token: str = session_parameter, transfer_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:

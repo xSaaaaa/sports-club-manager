@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from hashlib import sha1
 from threading import Barrier
+from time import time
 from uuid import uuid4
 
 import pytest
@@ -13,6 +14,7 @@ from app.api import club_governance, club_members, club_venues, event_share, mem
 from app.db_schema import SCHEMA_DDL
 from app.main import app
 from app.settings import settings
+from app.sessions import token_hash
 from app.utils import encrypt_md5, hash_password
 
 CLUB = "/api/club"
@@ -40,10 +42,15 @@ def environment(tmp_path, monkeypatch):
                 INSERT INTO users(username,name,password,state,platform_role,tennis_level)
                 VALUES (?,?,?,?,?,3.5)
             """, (username, f"虚构测试 {username}", pwd, state, role))
-            conn.exec_driver_sql("""
-                INSERT INTO tokens(user_id,token,out_time)
-                SELECT id,?,? FROM users WHERE username=?
-            """, (username, (datetime.now() + timedelta(hours=3)).isoformat(), username))
+            issued = int(time())
+            credentials = [(username, "member")]
+            if role in ("admin", "superadmin"):
+                credentials = [(username, "admin"), (username + "-member", "member")]
+            for token, purpose in credentials:
+                conn.exec_driver_sql("""
+                    INSERT INTO club_sessions(user_id,token_hash,purpose,created,active_at,idle_expires,absolute_expires)
+                    SELECT id,?,?,?,?,?,? FROM users WHERE username=?
+                """, (token_hash(token), purpose, issued, issued, issued + 10800, issued + 10800, username))
     with TestClient(app, base_url="https://club.test") as client:
         venue = api(client, "POST", ADMIN + "/venues", "super", {
             "name": "虚构测试场馆", "district": "测试区", "address": "仅测试", "latitude": 31.8, "longitude": 119.9,
@@ -99,7 +106,7 @@ def test_wechat_share_signature_is_independent_of_oauth(environment, monkeypatch
     monkeypatch.setattr(wechat, "time", lambda: 1414587457)
     monkeypatch.setattr(wechat, "token_urlsafe", lambda _: "FixtureNonce")
     url = origin + "/main/events/12?from=singlemessage&v=%E7%BD%91"
-    headers = {"X-Club-Token": "player-1", "Origin": origin}
+    headers = {"X-Club-Token": "player-1", "Origin": origin, "X-Club-Request": "1"}
     response = client.post(endpoint, headers=headers, json={"url": url + "#anchor"})
     raw = f"jsapi_ticket=fixture_ticket&noncestr=FixtureNonce&timestamp=1414587457&url={url}"
     assert response.json() == {
@@ -117,7 +124,7 @@ def test_wechat_share_signature_is_independent_of_oauth(environment, monkeypatch
     assert client.post(endpoint, headers={"X-Club-Token": "player-1"}, json={"url": url}).status_code == 400
     assert client.post(endpoint, headers={"Origin": "https://else.test", "X-Club-Token": "player-1"},
                        json={"url": url}).status_code == 403
-    assert client.post(endpoint, headers={"Origin": origin}, json={"url": url}).status_code == 401
+    assert client.post(endpoint, headers={"Origin": origin, "X-Club-Request": "1"}, json={"url": url}).status_code == 401
     assert client.post(endpoint, headers={**headers, "X-Club-Token": "pending"}, json={"url": url}).status_code == 403
     monkeypatch.setattr(wechat.share_tickets, "get", lambda: None)
     assert client.post(endpoint, headers=headers, json={"url": url}).status_code == 503
@@ -221,13 +228,14 @@ def test_invite_enrollment_reapply_and_role_isolation(environment):
     api(client, "POST", CLUB + "/apply", data={**fields, "tennis_level": 3.2}, status=422)
     fields["invite_code"] = second["code"]
     assert api(client, "POST", CLUB + "/apply", data=fields)["membership"] == "active"
-    application = api(client, "POST", CLUB + "/login", data=fields)
-    profile = api(client, "GET", CLUB + "/me", application["token"])
+    application_token = client.cookies["club_member_session"]
+    profile = api(client, "GET", CLUB + "/me")
     assert (profile["membership"], profile["role"]) == ("active", "member")
-    api(client, "GET", CLUB + "/venues", application["token"])
-    api(client, "GET", ADMIN + "/overview", application["token"], status=403)
+    api(client, "GET", CLUB + "/venues", application_token)
+    api(client, "GET", ADMIN + "/overview", application_token, status=403)
     assert api(client, "GET", path, "operator")["invite"]["remaining"] == 1
     api(client, "POST", CLUB + "/apply", data=fields, status=409)
+    client.cookies.clear()
     protected = create(client, "legacy-organizer", event_form(now[0], venue))["id"]
     for token, status in ((None, 401), ("pending", 403)):
         api(client, "GET", f"{EVENTS}/{protected}", token, status=status)
@@ -238,26 +246,28 @@ def test_invite_enrollment_reapply_and_role_isolation(environment):
     reapply = {**fields, "username": "pending"}
     rejected = api(client, "POST", CLUB + "/login", data=reapply)
     assert rejected["membership"] == "rejected"
-    assert api(client, "GET", CLUB + "/notifications", rejected["token"])["items"][0]["kind"] == "reject"
+    rejected_token = client.cookies["club_member_session"]
+    assert api(client, "GET", CLUB + "/notifications", rejected_token)["items"][0]["kind"] == "reject"
     api(client, "POST", CLUB + "/apply", data={**reapply, "password": PASSWORD + "wrong"}, status=409)
     assert api(client, "POST", CLUB + "/apply", data=reapply)["membership"] == "active"
-    api(client, "GET", CLUB + "/me", rejected["token"], status=401)
+    api(client, "GET", CLUB + "/me", rejected_token, status=401)
     assert api(client, "GET", path, "operator")["invite"]["status"] == "exhausted"
     api(client, "POST", CLUB + "/apply", data={**fields, "username": "another-test"}, status=422)
     approved = api(client, "POST", CLUB + "/login", data=reapply)
     assert approved["membership"] == "active"
-    assert api(client, "GET", CLUB + "/me", approved["token"])["id"] == uid
-    info = create(client, approved["token"], event_form(now[0], venue))
+    approved_token = client.cookies["club_member_session"]
+    assert api(client, "GET", CLUB + "/me", approved_token)["id"] == uid
+    info = create(client, approved_token, event_form(now[0], venue))
     assert (info["confirmed"], info["max_num"]) == (1, 4)
-    assert api(client, "GET", f"{EVENTS}/{info['id']}", approved["token"])["confirmed"] == 1
-    operator = api(client, "GET", CLUB + "/me", "operator")["id"]
+    assert api(client, "GET", f"{EVENTS}/{info['id']}", approved_token)["confirmed"] == 1
+    operator = api(client, "GET", CLUB + "/me", "operator-member")["id"]
     api(client, "PUT", ADMIN + f"/members/{operator}/role", "operator", {"role": "admin"}, status=403)
     api(client, "GET", ADMIN + "/overview", "legacy-organizer", status=403)
     result = client.post("/admin/api/member/updateUserInf", data={
         "token": "operator", "id": uid, "username": reapply["username"], "name": reapply["name"], "state": 4,
     }).json()
     assert result["status"] < 0
-    assert create(client, "operator", event_form(now[0], venue))["confirmed"] == 1
+    assert create(client, "operator-member", event_form(now[0], venue))["confirmed"] == 1
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT uses FROM club_invites WHERE active=1").scalar_one() == 2
         assert second["code"] not in conn.exec_driver_sql("SELECT digest FROM club_invites").scalars().all()

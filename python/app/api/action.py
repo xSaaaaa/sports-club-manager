@@ -9,7 +9,7 @@ from ..db import exec_one, fetch_all, fetch_one, tx
 from ..member_events import conflicts
 from ..response import vo
 from ..schedule import booking_open, club_now, effective_state
-from .common import token_verify_member
+from .common import session_parameter, token_verify_member
 
 router = APIRouter(prefix="/api/action", tags=["action"])
 
@@ -41,7 +41,7 @@ def _action_to_dict(row: dict) -> dict:
 
 
 @router.post("/queryAction")
-def query_actions(token: str = Query("")):
+def query_actions(token: str = session_parameter):
     with tx() as conn:
         status, _user = token_verify_member(conn, token)
         if status <= 0:
@@ -59,7 +59,7 @@ def query_actions(token: str = Query("")):
 
 
 @router.post("/queryRecord")
-def query_records(token: str = Query("")):
+def query_records(token: str = session_parameter):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -75,7 +75,7 @@ def query_records(token: str = Query("")):
 
 
 @router.post("/queryWechatGroup")
-def query_wechat_group(token: str = Query(""), record_id: int = Query(...)):
+def query_wechat_group(token: str = session_parameter, record_id: int = Query(...)):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -97,7 +97,7 @@ def query_wechat_group(token: str = Query(""), record_id: int = Query(...)):
 
 
 @router.post("/attendAction")
-def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: bool = Query(False)):
+def attend_action(token: str = session_parameter, action_id: int = Query(...), borrow: bool = Query(False)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -142,7 +142,7 @@ def attend_action(token: str = Query(""), action_id: int = Query(...), borrow: b
 
 
 @router.post("/cancelAction")
-def cancel_action(token: str = Query(""), record_id: int = Query(...)):
+def cancel_action(token: str = session_parameter, record_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
