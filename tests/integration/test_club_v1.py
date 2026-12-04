@@ -42,7 +42,9 @@ def post(client, path, **data):
 
 def login(client, username, admin=False):
     url = "/admin/api/user/login" if admin else "/api/user/login"
-    return post(client, url, username=username, password=PASSWORD)["data"]
+    response = client.post(url, data={"username": username, "password": PASSWORD}, headers={"X-Club-Request": "1"})
+    assert response.status_code == 200, response.text
+    return response.cookies["club_admin_session" if admin else "club_member_session"]
 
 
 @pytest.fixture
@@ -165,9 +167,10 @@ def test_mock_wechat_binding_scope_replay_and_unlink(club, mock_wechat):
     callback(client, state)
     result = client.post("/api/wechat/complete").json()
     assert result["status"] == 2
-    token = result["data"]
+    assert result["data"] is None
+    token = client.cookies["club_member_session"]
     assert post(client, "/api/user/verify", token=token)["data"]["username"] == "test-a"
-    assert client.post("/api/wechat/unlink", json={"token": token, "password": PASSWORD}).json()["status"] == 1
+    assert client.post("/api/wechat/unlink", json={"password": PASSWORD}).json()["status"] == 1
 
 
 def test_mock_wechat_expiry_and_first_registration(club, mock_wechat):
@@ -188,7 +191,7 @@ def test_mock_wechat_expiry_and_first_registration(club, mock_wechat):
                "invite_code": invite["code"], "tennis_level": 3.5}
     result = client.post("/api/wechat/register", json=payload).json()
     assert result["status"] == 2
-    profile = client.get("/api/club/me", headers={"X-Club-Token": result["data"]}).json()
+    profile = client.get("/api/club/me").json()
     assert (profile["membership"], profile["role"]) == ("active", "member")
     assert login(client, "test-new")
     with engine.connect() as conn:
@@ -392,7 +395,8 @@ def test_password_change_revokes_session_without_holding_writer(club, monkeypatc
     assert post(client, prefix + "/user/password", token=token, origin_pass=PASSWORD, new_pass=password)["status"] == 3
     assert post(client, prefix + "/user/verify", token=token)["status"] <= 0
     assert post(client, prefix + "/user/login", username=username, password=PASSWORD)["status"] == -2
-    assert post(client, prefix + "/user/login", username=username, password=password)["data"]
+    login_response = client.post(prefix + "/user/login", data={"username": username, "password": password})
+    assert login_response.cookies["club_admin_session" if admin else "club_member_session"]
 
 
 def test_reset_expiry_failed_delivery_and_concurrent_consumption(club, monkeypatch):

@@ -1,27 +1,27 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 from secrets import token_hex
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..sessions import clear_session_cookie, issue_session, revoke_session, start_session_cookie
 from ..settings import settings
-from ..utils import EMAIL_PATTERN, hash_password, password_matches, PASSWORD_PATTERN, encrypt_md5, mask_equip_id, new_token
-from .common import account_password, login_common, token_verify_member, update_contact, update_password
+from ..utils import EMAIL_PATTERN, hash_password, password_matches, password_error, encrypt_md5, mask_equip_id
+from .common import session_parameter, account_password, login_common, token_verify_member, update_contact, update_password
 
 router = APIRouter(prefix="/api/user", tags=["user"])
 
 
 @router.post("/login")
-def login(username: str = Query(""), password: str = Query("")):
-    status, session = login_common(username, password, admin=False)
-    return vo(status, session)
+def login(response: Response, username: str = Query(""), password: str = Query("")):
+    status, _ = login_common(username, password, admin=False, response=response)
+    return vo(status)
 
 
 @router.post("/loginByEquip")
-def login_by_equip(equip_id: str = Query("")):
+def login_by_equip(response: Response, equip_id: str = Query("")):
     if settings.production:
         return vo(-2)
     with tx(write=True) as conn:
@@ -37,19 +37,13 @@ def login_by_equip(equip_id: str = Query("")):
         state = int(user.get("state") or 0)
         token_value: str | None = None
         if 0 < state < 4:
-            token_value = new_token()
-            out_time = datetime.now() + timedelta(hours=3)
-            exec_one(conn, "delete from tokens where user_id=:uid", {"uid": user["id"]})
-            exec_one(
-                conn,
-                "insert into tokens(user_id, token, out_time) values (:uid, :token, :out_time)",
-                {"uid": user["id"], "token": token_value, "out_time": out_time},
-            )
-        return vo(state, token_value)
+            token_value = issue_session(conn, user["id"])
+            start_session_cookie(response, conn, token_value)
+        return vo(state)
 
 
 @router.post("/verify")
-def verify(token: str = Query("")):
+def verify(token: str = session_parameter):
     with tx() as conn:
         status, user_view = token_verify_member(conn, token)
         return vo(status, user_view)
@@ -57,18 +51,21 @@ def verify(token: str = Query("")):
 
 @router.post("/password")
 def change_password(
-    token: str = Query(""),
+    response: Response,
+    token: str = session_parameter,
     origin_pass: str = Query(""),
     new_pass: str = Query(""),
 ):
-    if len(new_pass) > 128 or not PASSWORD_PATTERN.fullmatch(new_pass):
-        return vo(-2, "Password Invalid!")
-
-    return vo(update_password(token, origin_pass, new_pass, admin=False))
+    if error := password_error(new_pass):
+        return vo(-2, error)
+    status = update_password(token, origin_pass, new_pass, admin=False)
+    if status == 3:
+        clear_session_cookie(response)
+    return vo(status)
 
 
 @router.post("/queryEquips")
-def query_equips(token: str = Query(""), local: str = Query("")):
+def query_equips(token: str = session_parameter, local: str = Query("")):
     with tx() as conn:
         status, user_view = token_verify_member(conn, token)
         if status <= 0 or not user_view:
@@ -91,7 +88,7 @@ def query_equips(token: str = Query(""), local: str = Query("")):
 
 @router.post("/newEquipment")
 def new_equipment(
-    token: str = Query(""),
+    token: str = session_parameter,
     equip_id: str = Query(""),
     name: str = Query(""),
     password: str = Query(""),
@@ -128,7 +125,7 @@ def new_equipment(
 
 
 @router.post("/deleteEquipment")
-def delete_equipment(token: str = Query(""), id: int = Query(...)):
+def delete_equipment(token: str = session_parameter, id: int = Query(...)):
     with tx() as conn:
         status, user_view = token_verify_member(conn, token)
         if status <= 0 or not user_view:
@@ -147,7 +144,7 @@ def delete_equipment(token: str = Query(""), id: int = Query(...)):
 
 @router.post("/contact")
 def contact(
-    token: str = Query(""),
+    token: str = session_parameter,
     origin_pass: str = Query(""),
     email: str = Query(""),
     phone: str = Query(""),
@@ -157,14 +154,11 @@ def contact(
 
 
 @router.post("/logout")
-def logout(token: str = Query("")):
-    # Java returns int
+def logout(response: Response, token: str = session_parameter):
     with tx(write=True) as conn:
-        exists = fetch_one(conn, "select count(*) as c from tokens where tokens.token=:token", {"token": token})
-        if not exists or int(exists["c"]) == 0:
-            return -1
-        exec_one(conn, "delete from tokens where token=:token", {"token": token})
-        return 0
+        revoked = revoke_session(conn, token)
+    clear_session_cookie(response)
+    return 0 if revoked else -1
 
 
 @router.post("/register")
@@ -182,7 +176,7 @@ def register(
         return vo(-1, "请使用邀请码申请入会")
     if (not username.strip() or len(username) > 30 or not name.strip() or len(name) > 40
             or not EMAIL_PATTERN.fullmatch(email) or len(email) > 100 or len(phone) > 20
-            or len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password)):
+            or password_error(password)):
         return vo(-1, "Invalid Registration")
 
     encoded = hash_password(password)

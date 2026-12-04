@@ -43,12 +43,11 @@
 </template>
 
 <script>
-import Cookies from "js-cookie";
 
 export default {
   created() {
     this.loading = true;
-    this.$http.post('/member/queryInboxData?token=' + Cookies.get("admin_token"))
+    this.$http.post('/member/queryInboxData')
     .then(response => {
       this.loading = false;
       if(response.status !== 200){

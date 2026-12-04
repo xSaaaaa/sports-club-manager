@@ -30,7 +30,6 @@
 
 <script>
 import {layer} from "@layui/layui-vue";
-import Cookies from "js-cookie";
 
 export default {
   beforeRouteLeave (to, from, next) {
@@ -91,7 +90,7 @@ export default {
         this.query.student_id = this.preQuery.student_id;
         this.loading = true;
       }
-      this.$http.post(`/action/queryWorkRecords?token=${Cookies.get('admin_token')}&name=${encodeURIComponent(this.query.name)}
+      this.$http.post(`/action/queryWorkRecords?name=${encodeURIComponent(this.query.name)}
 &title=${encodeURIComponent(this.query.student_id)}&page_size=${this.page.limit}&page_number=${this.page.current}`)
           .then(res => {
             if(res.status !== 200){

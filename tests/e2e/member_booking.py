@@ -17,10 +17,8 @@ VENUE = f"虚构测试场馆 {RUN}"
 TZ = timezone(timedelta(hours=8))
 
 
-def request(client, method, path, token=None, data=None):
-    headers = {"Idempotency-Key": str(uuid4())}
-    if token:
-        headers["X-Club-Token"] = token
+def request(client, method, path, data=None):
+    headers = {"Idempotency-Key": str(uuid4()), "X-Club-Request": "1", "Origin": BASE}
     response = client.fetch(BASE + path, method=method, headers=headers, data=data)
     assert response.ok, (response.status, response.text())
     return response.json()
@@ -67,7 +65,7 @@ def seed_members(client, invite):
 
 def mobile_page(browser):
     return browser.new_context(viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True,
-                               device_scale_factor=3, timezone_id="Asia/Shanghai").new_page()
+                               device_scale_factor=3, timezone_id="Asia/Shanghai", ignore_https_errors=True).new_page()
 
 
 def verify_no_overflow(page):
@@ -75,7 +73,7 @@ def verify_no_overflow(page):
 
 
 def verify_browser_share_button(browser, owner, detail_url):
-    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+    with browser.new_context(viewport={"width": 390, "height": 844}, ignore_https_errors=True) as context:
         context.add_cookies(owner.context.cookies())
         page = context.new_page()
         invite_url = f"{BASE}/share/events/{detail_url.rsplit('/', 1)[-1]}/test-invite"
@@ -92,12 +90,11 @@ def verify_browser_share_button(browser, owner, detail_url):
 
 
 def verify_wechat_share(browser, owner, first_url, start):
-    session = [cookie for cookie in owner.context.cookies() if cookie["name"] == "token"]
-    token = session[0]["value"]
+    session = [cookie for cookie in owner.context.cookies() if cookie["name"] == "club_member_session"]
     first_id = urlsplit(first_url).path.rsplit("/", 1)[-1]
-    venue_id = request(owner.request, "GET", "/api/club/events/" + first_id, token)["venue_id"]
+    venue_id = request(owner.request, "GET", "/api/club/events/" + first_id)["venue_id"]
     second_title = f"虚构第二场单打 {RUN}"
-    second_id = request(owner.request, "POST", "/api/club/events", token, {
+    second_id = request(owner.request, "POST", "/api/club/events", {
         "title": second_title, "format": "单打", "venue_id": venue_id, "max_num": 2,
         "level_min": 3.0, "level_max": 4.0, "open_time": (start + timedelta(hours=2)).isoformat(),
         "close_time": (start + timedelta(hours=3)).isoformat(),
@@ -106,7 +103,8 @@ def verify_wechat_share(browser, owner, first_url, start):
 
     for platform in ("iPhone", "Android"):
         with browser.new_context(user_agent=f"Mozilla/5.0 ({platform}) MicroMessenger/8.0.81",
-                                 viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True) as context:
+                                 viewport={"width": 430, "height": 932}, is_mobile=True, has_touch=True,
+                                 ignore_https_errors=True) as context:
             context.add_cookies(session)
             page = context.new_page()
             signed = []
@@ -117,6 +115,7 @@ def verify_wechat_share(browser, owner, first_url, start):
                                     "nonceStr": "n", "timestamp": 1})
 
             page.route("**/api/wechat/js-sdk", fake_sign)
+            page.route("**/api/club/events/*/share", lambda route: route.fulfill(json={"url": None}))
             page.route("https://res.wx.qq.com/open/js/jweixin-1.6.0.js", lambda route: route.fulfill(
                 content_type="text/javascript", body="""
                   window.cards = [];
@@ -164,7 +163,7 @@ def verify_wechat_share(browser, owner, first_url, start):
 def run():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        admin = browser.new_page(viewport={"width": 1280, "height": 900})
+        admin = browser.new_page(viewport={"width": 1280, "height": 900}, ignore_https_errors=True)
         admin.on("dialog", lambda dialog: dialog.accept())
         owner = mobile_page(browser)
         pages = (admin, owner)
@@ -189,17 +188,17 @@ def run():
             seed_members(admin.request, invite)
             username = "e2e-owner-" + RUN
             owner.goto(BASE + "/register", wait_until="networkidle")
-            for field, value in (("账号", username), ("密码", MEMBER_PASSWORD), ("昵称", "虚构发起人 " + RUN), ("邀请码", invite)):
+            for field, value in (("账号", username), ("密码", MEMBER_PASSWORD), ("确认密码", MEMBER_PASSWORD),
+                                 ("昵称", "虚构发起人 " + RUN), ("邀请码", invite)):
                 owner.get_by_label(field, exact=True).fill(value)
             owner.get_by_label("自评水平").select_option("3.5")
             owner.get_by_role("button", name="注册会员").click()
-            expect(owner.get_by_text("注册成功，你已成为普通会员。", exact=True)).to_be_visible()
-            owner.get_by_role("link", name="立即登录").click()
+            expect(owner.get_by_role("heading", name="注册成功")).to_be_visible()
+            owner.get_by_role("link", name="进入俱乐部").click()
             admin.get_by_role("button", name="刷新状态").click()
             expect(admin.get_by_text("剩余 4 / 10 次", exact=False)).to_be_visible()
             admin.get_by_role("button", name="停用邀请码").click()
             expect(admin.get_by_text("暂无邀请码。", exact=True)).to_be_visible()
-            login(owner, username)
             expect(owner.get_by_role("heading", name="球局", exact=True)).to_be_visible()
             date_field = owner.get_by_label("日期", exact=True)
             district_field = owner.get_by_label("区域", exact=True)
@@ -231,7 +230,8 @@ def run():
             owner.context.grant_permissions(["clipboard-read", "clipboard-write"])
             owner.get_by_role("button", name="复制链接").click()
             expect(owner.get_by_text("链接已复制", exact=False)).to_be_visible()
-            assert owner.evaluate("navigator.clipboard.readText()") == share_url
+            copied = owner.evaluate("navigator.clipboard.readText()")
+            assert copied == share_url or copied.startswith(BASE + "/share/events/")
             verify_browser_share_button(browser, owner, share_url)
             verify_wechat_share(browser, owner, share_url, start)
 

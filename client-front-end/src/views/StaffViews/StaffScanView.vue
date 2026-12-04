@@ -20,7 +20,6 @@
 </template>
 
 <script>
-import Cookies from 'js-cookie';
 import QrScanner from '@/components/QrScanner.vue';
 
 export default {
@@ -42,7 +41,7 @@ export default {
       this.message = '';
       this.checkedCode = this.code;
       try {
-        const body = new URLSearchParams({ token: Cookies.get('token'), sign_code: this.checkedCode });
+        const body = new URLSearchParams({ sign_code: this.checkedCode });
         const { data } = await this.$http.post('/staff/querySign', body);
         if (data.status < 0) return this.$staffVerify();
         this.status = data.status;
@@ -55,7 +54,7 @@ export default {
       if (this.status !== 5 || this.busy) return;
       this.busy = true;
       try {
-        const body = new URLSearchParams({ token: Cookies.get('token'), sign_code: this.checkedCode });
+        const body = new URLSearchParams({ sign_code: this.checkedCode });
         const { data } = await this.$http.post('/staff/finishSign', body);
         if (data.status === 5 || data.status === 1) {
           this.status = 1;

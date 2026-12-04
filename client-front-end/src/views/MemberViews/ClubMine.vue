@@ -4,8 +4,14 @@
   <p v-if="notice" role="status">{{ notice }}</p>
   <section v-if="profile" class="club-panel">
     <h2>{{ profile.name || profile.username }}</h2>
+    <p>账号：{{ profile.username }}</p>
     <p>会员状态：{{ membershipText[profile.membership] }}</p>
+    <p v-if="profile.membership === 'pending'">你的入会申请正在等待管理员审核。审核通过后，即可发布和报名球局。</p>
+    <p v-if="profile.membership === 'rejected'">你的入会申请未通过。请查看站内通知，或联系俱乐部了解后续处理方式。</p>
     <div class="club-actions">
+      <button v-if="profile.membership === 'pending'" class="club-cta primary" @click="initialize(true)">刷新审核状态</button>
+      <router-link v-if="active && next" class="club-cta primary" :to="next">继续之前的访问</router-link>
+      <router-link v-else-if="active" class="club-cta primary" to="/main/events">查看球局</router-link>
       <router-link v-if="profile.membership === 'rejected'" class="club-cta primary" :to="{ name: 'register', query: { next: route.query.next } }">用邀请码重新入会</router-link>
       <router-link v-if="active" class="club-cta" to="/main/mine/profile">个人资料</router-link>
       <router-link v-if="active" class="club-cta" to="/main/mine/account">账号设置</router-link>
@@ -46,12 +52,13 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import Cookies from 'js-cookie';
+import axios from 'axios';
 import ClubEventCard from '@/components/ClubEventCard.vue';
-import { clubApi, districts, levels } from '@/clubApi';
+import { clubApi, districts, levels, memberReturn } from '@/clubApi';
 
 const route = useRoute();
 const router = useRouter();
+const next = computed(() => memberReturn(route.query.next));
 const editing = route.path.endsWith('/profile');
 const profile = ref(null);
 const active = computed(() => profile.value?.membership === 'active');
@@ -86,7 +93,9 @@ async function select(value) {
   await load();
 }
 
-async function initialize() {
+async function initialize(refresh = false) {
+  error.value = '';
+  notice.value = '';
   try {
     profile.value = await clubApi('/me');
     if (editing) {
@@ -94,6 +103,7 @@ async function initialize() {
     } else if (active.value) {
       await load();
     }
+    if (refresh && profile.value.membership === 'pending') notice.value = '目前仍在等待审核。';
   } catch (failure) {
     error.value = failure.message;
   }
@@ -114,10 +124,10 @@ async function save() {
 
 async function logout() {
   try {
-    await fetch('/api/user/logout', { method: 'POST', body: new URLSearchParams({ token: Cookies.get('token') }) });
-  } finally {
-    Cookies.remove('token');
+    await axios.post('/user/logout');
     await router.replace('/inbox');
+  } catch {
+    error.value = '暂时无法退出，请稍后重试。';
   }
 }
 

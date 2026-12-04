@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     production: bool = False
     cors_origins: list[str] = Field(default_factory=list)
     public_origin: str = ""
+    member_session_idle_days: int = Field(default=90, gt=0)
+    member_session_absolute_days: int = Field(default=365, gt=0)
+    member_session_max_devices: int = Field(default=5, gt=0)
+    member_session_touch_interval_seconds: int = Field(default=86400, gt=0)
+    admin_session_idle_hours: int = Field(default=12, gt=0)
+    admin_session_absolute_days: int = Field(default=7, gt=0)
+    admin_session_max_devices: int = Field(default=2, gt=0)
+    admin_session_touch_interval_seconds: int = Field(default=900, gt=0)
     wechat_web_app_id: str = ""
     wechat_web_secret: str = ""
     wechat_oa_app_id: str = ""

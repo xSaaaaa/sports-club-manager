@@ -18,20 +18,17 @@
 </template>
 
 <script>
-import Cookies from 'js-cookie';
 import { clubApi } from '@/clubApi';
 import logo from '../../public/club.svg';
 
 export default {
   data: () => ({ logo, wechatEnabled: false }),
   async created() {
-    if (Cookies.get('token')) {
-      try {
-        const data = await clubApi('/me');
-        return this.$router.replace(data.membership === 'active' ? '/main' : '/main/mine');
-      } catch (failure) {
-        if (failure.status === 401) Cookies.remove('token');
-      }
+    try {
+      const data = await clubApi('/me', { activity: true });
+      return this.$router.replace(data.membership === 'active' ? '/main' : '/main/mine');
+    } catch {
+      // The public landing page remains usable while the session endpoint is unavailable.
     }
     try {
       const { data } = await this.$http.get('/wechat/options');

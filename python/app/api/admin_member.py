@@ -7,9 +7,9 @@ from ..bookings import apply_membership_change
 from ..club import audit, notify
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
-from ..utils import EMAIL_PATTERN, hash_password, PASSWORD_PATTERN
+from ..utils import EMAIL_PATTERN, hash_password, password_error
 from ..settings import settings
-from .common import replace_password, staff_admin, token_verify_admin
+from .common import session_parameter, replace_password, staff_admin, token_verify_admin
 
 router = APIRouter(prefix="/admin/api/member", tags=["admin-member"])
 
@@ -22,7 +22,7 @@ def _user_to_view(row: dict) -> dict:
 
 @router.post("/queryMembers")
 def query_members(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     student_id: str = Query(""),
     state: int = Query(-1),
@@ -65,7 +65,7 @@ def query_members(
 
 @router.post("/queryReviewMembers")
 def query_review_members(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     student_id: str = Query(""),
     page_size: int = Query(10, ge=1, le=100),
@@ -94,7 +94,7 @@ def query_review_members(
 
 @router.post("/queryUnsignedMembers")
 def query_unsigned_members(
-    token: str = Query(""),
+    token: str = session_parameter,
     name: str = Query(""),
     student_id: str = Query(""),
     page_size: int = Query(10, ge=1, le=100),
@@ -124,7 +124,7 @@ def query_unsigned_members(
 
 @router.post("/updateUserInf")
 def update_user_inf(
-    token: str = Query(""),
+    token: str = session_parameter,
     id: int = Query(...),
     username: str = Query(""),
     state: int = Query(..., ge=-1, le=4),
@@ -199,9 +199,9 @@ def update_user_inf(
 
 
 @router.post("/updateUserPassword")
-def update_user_password(token: str = Query(""), user_id: int = Query(...), password: str = Query("")):
-    if len(password) > 128 or not PASSWORD_PATTERN.fullmatch(password):
-        return vo(-2, "Password Invalid!")
+def update_user_password(token: str = session_parameter, user_id: int = Query(...), password: str = Query("")):
+    if error := password_error(password):
+        return vo(-2, error)
 
     with tx() as conn:
         _, admin = token_verify_admin(conn, token)
@@ -233,7 +233,7 @@ def update_user_password(token: str = Query(""), user_id: int = Query(...), pass
 
 
 @router.post("/deleteUser")
-def delete_user(token: str = Query(""), user_id: int = Query(...)):
+def delete_user(token: str = session_parameter, user_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:
@@ -269,7 +269,7 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
         if fetch_one(conn, """select 1 from club_history where kind='records'
                    and cast(json_extract(payload,'$.user_id') as integer)=:id limit 1""", params):
             return vo(1, "该账号有关联球局记录，请停用账号")
-        for table in ("tokens", "equipment", "verifycode", "oauth_identities"):
+        for table in ("club_sessions", "tokens", "equipment", "verifycode", "oauth_identities"):
             exec_one(conn, f"delete from {table} where user_id=:id", params)
         exec_one(conn, "delete from transfer where send_user_id=:id or receive_user_id=:id", params)
         exec_one(conn, "delete from users where ID=:id", params)
@@ -279,7 +279,7 @@ def delete_user(token: str = Query(""), user_id: int = Query(...)):
 
 
 @router.post("/passUser")
-def pass_user(token: str = Query(""), user_id: int = Query(...)):
+def pass_user(token: str = session_parameter, user_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -297,7 +297,7 @@ def pass_user(token: str = Query(""), user_id: int = Query(...)):
 
 
 @router.post("/clearUserUnsigned")
-def clear_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
+def clear_user_unsigned(token: str = session_parameter, user_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -317,7 +317,7 @@ def clear_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
 
 
 @router.post("/resetUserUnsigned")
-def reset_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
+def reset_user_unsigned(token: str = session_parameter, user_id: int = Query(...)):
     with tx(write=True) as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -342,7 +342,7 @@ def reset_user_unsigned(token: str = Query(""), user_id: int = Query(...)):
 
 
 @router.post("/queryStaffMembers")
-def query_staff_members(token: str = Query(""), name: str = Query(""), select_id: int = Query(-1)):
+def query_staff_members(token: str = session_parameter, name: str = Query(""), select_id: int = Query(-1)):
     with tx() as conn:
         ok, _admin = token_verify_admin(conn, token)
         if ok <= 0:
@@ -362,7 +362,7 @@ def query_staff_members(token: str = Query(""), name: str = Query(""), select_id
 
 
 @router.post("/queryInboxData")
-def query_inbox_data(token: str = Query("")):
+def query_inbox_data(token: str = session_parameter):
     with tx() as conn:
         ok, admin = token_verify_admin(conn, token)
         if ok <= 0 or not admin:

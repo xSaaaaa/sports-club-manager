@@ -35,11 +35,13 @@ def test_legacy_duplicates_are_archived_and_constraints_survive_restart(tmp_path
         assert conn.exec_driver_sql("select borrow_num from actions").scalar_one() == 1
         assert conn.exec_driver_sql("select user_id,rank from waiting order by rank").all() == [(3, 1), (4, 2)]
         assert conn.exec_driver_sql("select id from transfer").scalars().all() == [2]
-        assert conn.exec_driver_sql("select user_id from tokens").scalars().all() == [4]
+        assert conn.exec_driver_sql("select count(*) from tokens").scalar_one() == 0
         history = conn.exec_driver_sql("select kind, reason, payload from club_history order by id").all()
         assert len(history) == 6
         assert any(reason == "legacy-duplicate" and json.loads(payload)["id"] == 1
                    for kind, reason, payload in history if kind == "records")
+        conn.exec_driver_sql("insert into tokens(user_id,token) values(4,'valid')")
+        conn.commit()
         statements = (
             "insert into records(action_id,user_id,sign_code) values(1,1,'new')",
             "insert into records(action_id,user_id,sign_code) values(1,20,'same-qr')",

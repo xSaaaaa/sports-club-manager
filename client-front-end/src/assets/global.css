@@ -37,6 +37,11 @@ a { color: #24553c; }
 .auth-card .club-button { display: inline-block; margin-top: 8px; text-decoration: none; }
 .auth-card .van-field__control { font-size: 16px; }
 .auth-error { color: #7a241b; background: #fff0eb; border-radius: 8px; padding: 8px 12px; }
+.auth-hint, .auth-field-error { margin: 4px 16px 10px; font-size: 14px; }
+.auth-hint { color: #405849; }
+.auth-field-error { color: #9b271e; }
+.auth-card .van-field--error { background: #fff6f3; }
+.auth-card .van-field__error-message, .auth-card .van-field--error .van-field__control { color: #9b271e; }
 @media (min-width: 760px) {
     .welcome { grid-template-columns: 1.15fr 1fr; min-height: 500px; }
     .welcome-photo { border-radius: 18px 0 0 18px; }

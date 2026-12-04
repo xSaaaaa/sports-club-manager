@@ -3,6 +3,43 @@ from .history import archive_row
 from .utils import new_token
 
 
+def migrate_sessions(conn) -> None:
+    if conn.dialect.name == "mysql":
+        conn.exec_driver_sql("""
+            CREATE TABLE IF NOT EXISTS club_sessions (
+                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                user_id BIGINT NOT NULL,
+                token_hash CHAR(64) NOT NULL UNIQUE,
+                purpose ENUM('member','admin') NOT NULL,
+                created BIGINT NOT NULL,
+                active_at BIGINT NOT NULL,
+                idle_expires BIGINT NOT NULL,
+                absolute_expires BIGINT NOT NULL,
+                INDEX ix_club_sessions_owner(user_id,purpose,active_at,id)
+            ) ENGINE=InnoDB
+        """)
+        conn.exec_driver_sql("DELETE FROM tokens")
+        return
+    conn.exec_driver_sql("""
+        CREATE TABLE IF NOT EXISTS club_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            purpose TEXT NOT NULL CHECK (purpose IN ('member','admin')),
+            created INTEGER NOT NULL,
+            active_at INTEGER NOT NULL,
+            idle_expires INTEGER NOT NULL,
+            absolute_expires INTEGER NOT NULL
+        )
+    """)
+    conn.exec_driver_sql("""
+        CREATE INDEX IF NOT EXISTS ix_club_sessions_owner ON club_sessions(user_id,purpose,active_at,id)
+    """)
+    # Shared legacy bearer tokens carry no trustworthy member/admin provenance.
+    # Leave the empty schema in place so an image rollback can still start.
+    conn.exec_driver_sql("DELETE FROM tokens")
+
+
 def add_checkin_opened(conn) -> None:
     conn.exec_driver_sql("alter table actions add column checkin_opened integer not null default 0")
     # An already-ended event only has positive evidence if a scan recorded its time.

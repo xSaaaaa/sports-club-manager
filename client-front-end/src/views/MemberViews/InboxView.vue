@@ -13,10 +13,12 @@
     <details class="club-panel">
       <summary>修改密码</summary>
       <form class="club-fields" @submit.prevent="changePassword">
-        <label class="club-wide">当前密码<input v-model="password.current" type="password" autocomplete="current-password" required maxlength="128"></label>
-        <label class="club-wide">新密码<input v-model="password.new" type="password" autocomplete="new-password" required maxlength="128"></label>
-        <label class="club-wide">确认新密码<input v-model="password.confirm" type="password" autocomplete="new-password" required maxlength="128"></label>
-        <p class="club-wide club-meta">至少 8 位，须包含大小写字母、数字和特殊符号。</p>
+        <PasswordField class="club-wide" v-model="password.current" label="当前密码" autocomplete="current-password" required />
+        <PasswordField class="club-wide" v-model="password.new" label="新密码" autocomplete="new-password"
+          :error-message="password.new || attempted ? passwordError(password.new) : ''" required />
+        <p class="club-wide club-meta">{{ passwordHint }}</p>
+        <PasswordField class="club-wide" v-model="password.confirm" label="确认新密码" autocomplete="new-password"
+          :error-message="password.confirm || attempted ? mismatch : ''" required />
         <button class="club-cta primary club-wide" :disabled="busy">保存密码</button>
       </form>
     </details>
@@ -46,10 +48,11 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
-import Cookies from 'js-cookie';
+import PasswordField from '@/components/PasswordField.vue';
+import { passwordError, passwordHint } from '@/password';
 
 const router = useRouter();
 const account = ref(null);
@@ -60,10 +63,12 @@ const wechatPassword = ref('');
 const error = ref('');
 const notice = ref('');
 const busy = ref(false);
+const attempted = ref(false);
+const mismatch = computed(() => password.new === password.confirm ? '' : '两次输入的新密码不一致');
 
 async function initialize() {
   try {
-    const { data } = await axios.post('/user/verify', new URLSearchParams({ token: Cookies.get('token') }));
+    const { data } = await axios.post('/user/verify');
     if (!data.data) throw new Error('会话已失效，请重新登录。');
     account.value = data.data;
     const { phone, email, wechat_id } = data.data;
@@ -88,17 +93,18 @@ async function run(operation) {
 }
 
 async function update(path, fields, invalidMessage) {
-  const { data } = await axios.post(path, new URLSearchParams({ ...fields, token: Cookies.get('token') }));
+  const { data } = await axios.post(path, new URLSearchParams(fields));
   if (data.status === 1) throw new Error('当前密码有误。');
   if (data.status !== 3) throw new Error(invalidMessage);
 }
 
 function changePassword() {
+  attempted.value = true;
+  error.value = '';
+  if (passwordError(password.new) || mismatch.value) return;
   return run(async () => {
-    if (password.new !== password.confirm) throw new Error('两次输入的新密码不一致。');
     await update('/user/password', { origin_pass: password.current, new_pass: password.new }, '请检查新密码格式，或重新登录后再试。');
-    Cookies.remove('token');
-    await router.replace('/login');
+    await router.replace({ name: 'login', query: { passwordChanged: '1' } });
   });
 }
 
@@ -112,7 +118,7 @@ function saveContact() {
 
 function unlinkWechat() {
   return run(async () => {
-    await axios.post('/wechat/unlink', { token: Cookies.get('token'), password: wechatPassword.value });
+    await axios.post('/wechat/unlink', { password: wechatPassword.value });
     wechatPassword.value = '';
     notice.value = '微信绑定已解除。';
   });

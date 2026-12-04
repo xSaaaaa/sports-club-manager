@@ -1,39 +1,52 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
-from ..db import exec_one, fetch_one, tx
+from ..db import tx
 from ..response import vo
-from ..utils import PASSWORD_PATTERN
-from .common import login_common, token_verify_admin, update_contact, update_password
+from ..sessions import clear_session_cookie, revoke_session
+from ..utils import password_error
+from .common import session_parameter, login_common, token_verify_admin, update_contact, update_password
 
 router = APIRouter(prefix="/admin/api/user", tags=["admin-user"])
 
 
 @router.post("/login")
-def admin_login(username: str = Query(""), password: str = Query("")):
-    status, session = login_common(username, password, admin=True)
-    return vo(status, session)
+def admin_login(response: Response, username: str = Query(""), password: str = Query("")):
+    status, _ = login_common(username, password, admin=True, response=response)
+    return vo(status)
+
+
+@router.get("/session")
+def session(token: str = session_parameter):
+    with tx() as conn:
+        _, admin = token_verify_admin(conn, token)
+        if not admin:
+            raise HTTPException(401, "请登录管理后台")
+        return {key: admin.get(key) for key in ("id", "username", "platform_role")}
 
 
 @router.post("/verify")
-def verify(token: str = Query("")):
+def verify(token: str = session_parameter):
     with tx() as conn:
         status, user_view = token_verify_admin(conn, token)
         return vo(status, user_view)
 
 
 @router.post("/password")
-def change_password(token: str = Query(""), origin_pass: str = Query(""), new_pass: str = Query("")):
-    if len(new_pass) > 128 or not PASSWORD_PATTERN.fullmatch(new_pass):
-        return vo(-2, "Password Invalid!")
-
-    return vo(update_password(token, origin_pass, new_pass, admin=True))
+def change_password(response: Response, token: str = session_parameter, origin_pass: str = Query(""),
+                    new_pass: str = Query("")):
+    if error := password_error(new_pass):
+        return vo(-2, error)
+    status = update_password(token, origin_pass, new_pass, admin=True)
+    if status == 3:
+        clear_session_cookie(response, admin=True)
+    return vo(status)
 
 
 @router.post("/contact")
 def contact(
-    token: str = Query(""),
+    token: str = session_parameter,
     origin_pass: str = Query(""),
     email: str = Query(""),
     phone: str = Query(""),
@@ -43,11 +56,8 @@ def contact(
 
 
 @router.post("/logout")
-def logout(token: str = Query("")):
-    # Java returns int
+def logout(response: Response, token: str = session_parameter):
     with tx(write=True) as conn:
-        exists = fetch_one(conn, "select count(*) as c from tokens where tokens.token=:token", {"token": token})
-        if not exists or int(exists["c"]) == 0:
-            return -1
-        exec_one(conn, "delete from tokens where token=:token", {"token": token})
-        return 0
+        revoked = revoke_session(conn, token, admin=True)
+    clear_session_cookie(response, admin=True)
+    return 0 if revoked else -1

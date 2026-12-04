@@ -31,7 +31,6 @@
 </template>
 
 <script>
-import Cookies from 'js-cookie';
 import { showConfirmDialog, showFailToast, showSuccessToast } from 'vant';
 
 export default {
@@ -41,7 +40,7 @@ export default {
     async load() {
       this.loading = true;
       try {
-        const { data } = await this.$http.post('/action/queryAction?token=' + Cookies.get('token'));
+        const { data } = await this.$http.post('/action/queryAction');
         if (data.status === 1) this.matches = data.data;
       } catch { showFailToast('加载球局失败，请重试'); }
       finally { this.loading = false; }
@@ -50,7 +49,7 @@ export default {
       if (this.busy) return;
       this.busy = true;
       try {
-        const body = new URLSearchParams({ token: Cookies.get('token'), action_id: match.id });
+        const body = new URLSearchParams({ action_id: match.id });
         if (!wait) {
           const { data } = await this.$http.post('/action/attendAction', body);
           if (data.status === 3) return showSuccessToast('报名成功，请在出场记录中查看');

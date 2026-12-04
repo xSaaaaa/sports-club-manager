@@ -1,20 +1,29 @@
-import Cookies from 'js-cookie';
-
-export async function clubApi(path, { method = 'GET', body, key, query, signal } = {}) {
+export async function clubApi(path, { method = 'GET', body, key, query, signal, activity = true } = {}) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query || {})) {
     if (value !== '' && value !== null && value !== undefined) params.set(name, value);
   }
-  const headers = { 'Content-Type': 'application/json' };
-  const token = Cookies.get('token');
-  if (token) headers['X-Club-Token'] = token;
+  const headers = { 'Content-Type': 'application/json', 'X-Club-Request': '1' };
+  if (activity) headers['X-Club-Activity'] = '1';
   if (key) headers['Idempotency-Key'] = key;
-  const response = await fetch('/api/club' + path + (params.size ? '?' + params : ''), {
-    method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
+  const controller = new AbortController();
+  const timeout = signal ? undefined : setTimeout(() => controller.abort(), 15000);
+  let response;
+  try {
+    response = await fetch('/api/club' + path + (params.toString() ? '?' + params : ''), {
+      method, headers, signal: signal || controller.signal, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw Object.assign(new Error(data.detail || '操作失败，请稍后重试'), { status: response.status });
+    const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
+    const message = response.status >= 500 ? '服务暂时不可用，请稍后重试。'
+      : detail || (response.status === 429 ? '尝试次数过多，请稍后重试。' : '操作失败，请稍后重试。');
+    throw Object.assign(new Error(message), {
+      status: response.status, errors: data.detail?.errors, fields: data.fields,
+    });
   }
   return data;
 }
@@ -28,12 +37,10 @@ export function requestKey() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-export function eventReturn(value) {
-  return typeof value === 'string' && /^\/main\/events\/\d+$/.test(value) ? value : '';
-}
-
-export function sessionCookie(token) {
-  Cookies.set('token', token, { sameSite: 'strict', secure: location.protocol === 'https:' });
+export function memberReturn(value) {
+  if (typeof value !== 'string') return '';
+  return /^\/main(?:\/(?:events(?:\/\d+(?:\/edit)?)?|venues(?:\/\d+)?|create|mine(?:\/(?:profile|account))?|notifications))?$/.test(value)
+    ? value : '';
 }
 
 export const formats = ['单打', '双打', '对拉', '训练', '其他'];

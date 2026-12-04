@@ -7,13 +7,13 @@ from ..bookings import close_queue, remove_transfer
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
 from ..schedule import club_now, during_event, effective_state, event_times
-from .common import token_verify_member
+from .common import session_parameter, token_verify_member
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
 
 
 @router.post("/queryAction")
-def query_action(token: str = Query("")):
+def query_action(token: str = session_parameter):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -30,7 +30,7 @@ def query_action(token: str = Query("")):
 
 
 @router.post("/queryActionMember")
-def query_action_member(token: str = Query(""), action_id: int = Query(...)):
+def query_action_member(token: str = session_parameter, action_id: int = Query(...)):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -46,7 +46,7 @@ def query_action_member(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/startSign")
-def start_sign(token: str = Query(""), action_id: int = Query(...)):
+def start_sign(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -73,7 +73,7 @@ def start_sign(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/stopAction")
-def stop_action(token: str = Query(""), action_id: int = Query(...)):
+def stop_action(token: str = session_parameter, action_id: int = Query(...)):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -98,7 +98,7 @@ def stop_action(token: str = Query(""), action_id: int = Query(...)):
 
 
 @router.post("/querySign")
-def query_sign(token: str = Query(""), sign_code: str = Query("")):
+def query_sign(token: str = session_parameter, sign_code: str = Query("")):
     with tx() as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:
@@ -142,7 +142,7 @@ def query_sign(token: str = Query(""), sign_code: str = Query("")):
 
 
 @router.post("/finishSign")
-def finish_sign(token: str = Query(""), sign_code: str = Query("")):
+def finish_sign(token: str = session_parameter, sign_code: str = Query("")):
     with tx(write=True) as conn:
         status, user = token_verify_member(conn, token)
         if status <= 0 or not user:

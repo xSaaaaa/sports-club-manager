@@ -8,8 +8,19 @@ from datetime import datetime
 SALT = "$0q#Ag%#0xN9+KuB"  # must match Java MD5Util
 
 
-PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[$@$!%*?&])[A-Za-z\d$@$!%*?&]{8,}$")
 EMAIL_PATTERN = re.compile(r"^[a-zA-Z0-9_+&*-]+(?:\.[a-zA-Z0-9_+&*-]+)*@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,7}$")
+
+
+def password_error(password: str) -> str:
+    if len(password) < 8:
+        return "密码至少需要 8 个字符"
+    if len(password) > 128:
+        return "密码最多允许 128 个字符"
+    if not re.search(r"[A-Z]", password):
+        return "密码需要包含大写英文字母"
+    if not re.search(r"[a-z]", password):
+        return "密码需要包含小写英文字母"
+    return ""
 
 
 def encrypt_md5(input_str: str) -> str:

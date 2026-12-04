@@ -38,7 +38,21 @@
           <button v-if="superadmin && (person.membership === 'active' || person.role === 'admin')" :disabled="loading" @click="changeRole(person)">
             {{ person.role === 'admin' ? '撤销管理员' : '设为管理员' }}
           </button>
+          <button v-if="person.role === 'member'" type="button" @click="openPasswordReset(person.id)">重置密码</button>
         </div>
+        <form v-if="reset.userId === person.id && canManage(person)" class="ops-form" @submit.prevent="resetPassword">
+          <label>新密码<input v-model="reset.password" :type="reset.visible ? 'text' : 'password'" autocomplete="new-password" required></label>
+          <p>{{ passwordHint }}</p>
+          <p v-if="reset.password && passwordError(reset.password)" class="ops-error">{{ passwordError(reset.password) }}</p>
+          <label>确认密码<input v-model="reset.confirmation" :type="reset.visible ? 'text' : 'password'" autocomplete="new-password" required></label>
+          <p v-if="reset.confirmation && reset.confirmation !== reset.password" class="ops-error">两次输入的密码不一致</p>
+          <p v-if="reset.error" class="ops-error" role="alert">{{ reset.error }}</p>
+          <div class="ops-row">
+            <button type="button" :aria-pressed="reset.visible" @click="reset.visible = !reset.visible">{{ reset.visible ? '隐藏密码' : '显示密码' }}</button>
+            <button type="button" :disabled="reset.busy" @click="openPasswordReset(null)">取消</button>
+            <button type="submit" :disabled="reset.busy">{{ reset.busy ? '正在重置…' : '确认重置' }}</button>
+          </div>
+        </form>
       </article>
     </template>
 
@@ -141,12 +155,13 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue';
-import Cookies from 'js-cookie';
 import ClubVenueAdmin from './ClubVenueAdmin.vue';
 import { clubApi } from '@/clubApi';
+import { passwordError, passwordHint } from '@/password';
 
 const section = ref('overview');
 const admin = ref(null);
+const reset = reactive({ userId: null, password: '', confirmation: '', visible: false, busy: false, error: '' });
 const superadmin = computed(() => admin.value?.platform_role === 'superadmin');
 const sections = computed(() => ({
   overview: '总览', members: '会员管理', invites: '邀请码', venues: '场馆管理', events: '球局治理', reports: '举报', rules: '规则设置',
@@ -225,6 +240,34 @@ async function load(append = false) {
 }
 function canManage(person) {
   return person.id !== admin.value?.id && person.role !== 'superadmin' && (person.role === 'member' || superadmin.value);
+}
+
+function openPasswordReset(userId) {
+  if (!reset.busy) Object.assign(reset, { userId, password: '', confirmation: '', visible: false, error: '' });
+}
+
+async function resetPassword() {
+  if (reset.busy || passwordError(reset.password) || reset.password !== reset.confirmation) return;
+  reset.busy = true;
+  reset.error = '';
+  message.value = '';
+  try {
+    const response = await fetch('/admin/api/member/updateUserPassword', {
+      method: 'POST',
+      headers: { 'X-Club-Request': '1' },
+      body: new URLSearchParams({ user_id: reset.userId, password: reset.password }),
+    });
+    if (!response.ok) throw new Error('暂时无法重置密码，请稍后重试');
+    if ((await response.json()).status !== 1) throw new Error('无法重置此账号的密码，请确认权限后重试');
+    message.value = '密码已重置，该会员需要重新登录。';
+    reset.userId = null;
+    reset.password = '';
+    reset.confirmation = '';
+  } catch (failure) {
+    reset.error = failure.message;
+  } finally {
+    reset.busy = false;
+  }
 }
 function prepare(label, callback) {
   error.value = '';
@@ -335,8 +378,9 @@ async function download() {
 }
 async function initialize() {
   try {
-    const response = await fetch('/admin/api/user/verify', { method: 'POST', body: new URLSearchParams({ token: Cookies.get('admin_token') }) });
-    admin.value = (await response.json()).data;
+    const response = await fetch('/admin/api/user/session');
+    if (!response.ok) throw new Error('暂时无法加载管理员资料');
+    admin.value = await response.json();
   } catch (failure) {
     error.value = failure.message;
   }

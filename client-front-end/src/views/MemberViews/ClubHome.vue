@@ -39,7 +39,7 @@ const tabs = [
 
 async function loadUnread() {
   try {
-    unread.value = (await clubApi('/notifications')).unread;
+    unread.value = (await clubApi('/notifications', { activity: false })).unread;
   } catch {
     unread.value = 0;
   }

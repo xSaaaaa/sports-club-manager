@@ -10,15 +10,16 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request as UpstreamRequest, build_opener
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from ..db import exec_one, fetch_all, fetch_one, tx
 from ..response import vo
+from ..sessions import issue_session, start_session_cookie
 from ..settings import settings
-from ..utils import PASSWORD_PATTERN, hash_password, password_matches
-from .common import account_password, active_member, issue_session, token_verify_member
+from ..utils import hash_password, password_error, password_matches
+from .common import account_password, active_member, token_verify_member
 from .club_members import consume_invite
 from ..club import ClubToken, Level, audit, member
 
@@ -41,7 +42,6 @@ class Enrollment(BaseModel):
 
 
 class Unlink(BaseModel):
-    token: str
     password: str = Field(max_length=128)
 
 
@@ -301,16 +301,18 @@ def consume_flow(conn, flow):
     exec_one(conn, "delete from oauth_flows where state_hash=:state", {"state": flow["state_hash"]})
 
 
-def issue_member_session(conn, uid):
+def issue_member_session(conn, uid, response):
     user = fetch_one(conn, "select * from users where ID=:uid", {"uid": uid})
     state = user["state"] if user else 0
-    if user and (active_member(user) or state in (-3, -1, 0, 1)):
-        return vo(2 if state == 4 else (-4 if state == -3 else state), issue_session(conn, uid))
+    if user and (active_member(user) or state in (-3, -1, 1)):
+        token = issue_session(conn, uid)
+        start_session_cookie(response, conn, token)
+        return vo(2 if state == 4 else (-4 if state == -3 else state))
     return vo(state)
 
 
 @router.post("/complete")
-def complete(request: Request):
+def complete(request: Request, response: Response):
     with tx(write=True) as conn:
         flow = pending_flow(conn, request)
         if not flow:
@@ -320,11 +322,11 @@ def complete(request: Request):
             return vo(-3)
         link(conn, flow, uid)
         consume_flow(conn, flow)
-        return issue_member_session(conn, uid)
+        return issue_member_session(conn, uid, response)
 
 
 @router.post("/bind")
-def bind(request: Request, data: Enrollment):
+def bind(request: Request, data: Enrollment, response: Response):
     lookup = "select * from users where username=:name"
     params = {"name": data.username.strip()}
     with tx() as conn:
@@ -346,16 +348,17 @@ def bind(request: Request, data: Enrollment):
             raise HTTPException(409, "微信身份已经绑定")
         link(conn, flow, uid)
         consume_flow(conn, flow)
-        return issue_member_session(conn, uid)
+        return issue_member_session(conn, uid, response)
 
 
 @router.post("/register")
-def register(request: Request, data: Enrollment):
+def register(request: Request, data: Enrollment, response: Response):
     from ..utils import EMAIL_PATTERN
 
-    if (not data.username.strip() or not data.name.strip() or (data.email and not EMAIL_PATTERN.fullmatch(data.email))
-            or not PASSWORD_PATTERN.fullmatch(data.password)):
-        raise HTTPException(422, "请填写账号、昵称及符合要求的密码")
+    if error := password_error(data.password):
+        raise HTTPException(422, error)
+    if not data.username.strip() or not data.name.strip() or (data.email and not EMAIL_PATTERN.fullmatch(data.email)):
+        raise HTTPException(422, "请检查账号、昵称和邮箱格式")
     if not data.invite_code or data.tennis_level is None:
         raise HTTPException(422, "请填写邀请码和自评水平")
     with tx() as conn:
@@ -381,14 +384,14 @@ def register(request: Request, data: Enrollment):
             link(conn, flow, user["id"])
             consume_flow(conn, flow)
             audit(conn, user["id"], "invite_enrolled", user["id"], {"via": "wechat"})
-            return issue_member_session(conn, user["id"])
+            return issue_member_session(conn, user["id"], response)
     raise HTTPException(*error)
 
 
 @router.post("/unlink")
-def unlink(data: Unlink):
+def unlink(data: Unlink, token: ClubToken):
     with tx() as conn:
-        _, user = token_verify_member(conn, data.token)
+        _, user = token_verify_member(conn, token)
         if not user:
             raise HTTPException(401, "请重新登录")
         uid = user["id"]
@@ -397,7 +400,7 @@ def unlink(data: Unlink):
         raise HTTPException(403, "密码有误")
 
     with tx(write=True) as conn:
-        _, current = token_verify_member(conn, data.token)
+        _, current = token_verify_member(conn, token)
         if not current or current["id"] != uid or account_password(conn, uid) != stored:
             raise HTTPException(401, "请重新登录")
         exec_one(conn, "delete from oauth_identities where provider='wechat' and user_id=:uid", {"uid": uid})

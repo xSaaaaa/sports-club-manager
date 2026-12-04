@@ -1,10 +1,9 @@
-from datetime import datetime, timedelta
-
 import pytest
 from sqlalchemy import create_engine
 
 from app import db as db_module
 from app import main as app_main
+from app.sessions import issue_session, token_hash
 from app.utils import encrypt_md5
 
 
@@ -13,59 +12,8 @@ def integration_client(tmp_path, monkeypatch):
     db_file = tmp_path / "integration.sqlite3"
     engine = create_engine(f"sqlite:///{db_file}")
 
-    with engine.begin() as conn:
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL,
-                name TEXT,
-                card_id TEXT,
-                phone TEXT,
-                state INTEGER,
-                wechat_id TEXT,
-                student_id TEXT,
-                email TEXT
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tokens (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                token TEXT NOT NULL,
-                out_time TEXT
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE equipment (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT,
-                equip_id TEXT,
-                user_id INTEGER
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE user_view (
-                ID INTEGER PRIMARY KEY,
-                username TEXT,
-                state INTEGER,
-                phone TEXT,
-                email TEXT,
-                wechat_id TEXT,
-                student_id TEXT,
-                name TEXT
-            )
-            """
-        )
-
     monkeypatch.setattr(db_module, "engine", engine)
+    db_module._init_sqlite_schema()
 
     from fastapi.testclient import TestClient
 
@@ -90,24 +38,14 @@ def test_legacy_registration_cannot_bypass_invite(integration_client):
 
 
 def test_verify_with_valid_token(integration_client):
-    with db_module.engine.begin() as conn:
-        conn.exec_driver_sql(
-            "insert into users(username, password, state) values (?, ?, ?)",
-            ("member01", encrypt_md5("Aa1$aaaa"), 2),
-        )
-        user_id = conn.exec_driver_sql("select id from users where username=?", ("member01",)).scalar_one()
+    with db_module.tx(write=True) as conn:
+        uid = conn.exec_driver_sql(
+            "insert into users(username,password,state,name) values (?,?,?,?)",
+            ("member01", encrypt_md5("Aa1$aaaa"), 2, "Member"),
+        ).lastrowid
+        token = issue_session(conn, uid)
 
-        conn.exec_driver_sql(
-            "insert into user_view(ID, username, state, phone, email, wechat_id, student_id, name)"
-            " values (?, ?, ?, ?, ?, ?, ?, ?)",
-            (user_id, "member01", 2, "138", "m@example.com", "wx", "sid", "Member"),
-        )
-        conn.exec_driver_sql(
-            "insert into tokens(user_id, token, out_time) values (?, ?, ?)",
-            (user_id, "tok-ok", (datetime.now() + timedelta(hours=1)).isoformat()),
-        )
-
-    r = integration_client.post("/api/user/verify", params={"token": "tok-ok"})
+    r = integration_client.post("/api/user/verify", data={"token": token})
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == 1
@@ -115,21 +53,17 @@ def test_verify_with_valid_token(integration_client):
 
 
 def test_logout_removes_token(integration_client):
-    with db_module.engine.begin() as conn:
-        conn.exec_driver_sql(
-            "insert into users(username, password, state) values (?, ?, ?)",
+    with db_module.tx(write=True) as conn:
+        uid = conn.exec_driver_sql(
+            "insert into users(username,password,state) values (?,?,?)",
             ("logout-user", encrypt_md5("Aa1$aaaa"), 2),
-        )
-        user_id = conn.exec_driver_sql("select id from users where username=?", ("logout-user",)).scalar_one()
-        conn.exec_driver_sql(
-            "insert into tokens(user_id, token, out_time) values (?, ?, ?)",
-            (user_id, "tok-logout", (datetime.now() + timedelta(hours=1)).isoformat()),
-        )
+        ).lastrowid
+        token = issue_session(conn, uid)
 
-    r = integration_client.post("/api/user/logout", params={"token": "tok-logout"})
+    r = integration_client.post("/api/user/logout", data={"token": token})
     assert r.status_code == 200
     assert r.json() == 0
 
     with db_module.engine.begin() as conn:
-        remaining = conn.exec_driver_sql("select count(*) from tokens where token=?", ("tok-logout",)).scalar_one()
+        remaining = conn.exec_driver_sql("select count(*) from club_sessions where token_hash=?", (token_hash(token),)).scalar_one()
     assert remaining == 0

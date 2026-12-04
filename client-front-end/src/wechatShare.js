@@ -1,4 +1,3 @@
-import Cookies from 'js-cookie';
 import court from '@/assets/club-court.webp';
 import { when } from '@/clubApi';
 
@@ -60,7 +59,7 @@ async function sign(url) {
   try {
     const response = await fetch('/api/wechat/js-sdk', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Club-Token': Cookies.get('token') || '' },
+      headers: { 'Content-Type': 'application/json', 'X-Club-Request': '1' },
       body: JSON.stringify({ url }),
       signal: controller.signal,
     });

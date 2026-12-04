@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from .api import (
     action,
@@ -26,6 +27,7 @@ from .api import (
 )
 
 from .settings import settings
+from .sessions import renew_session
 
 app = FastAPI(title=settings.app_name, docs_url=None if settings.production else "/docs",
               redoc_url=None if settings.production else "/redoc",
@@ -72,12 +74,20 @@ async def invalid_request(_request, exc):
 async def post_form_parameters(request: Request, call_next):
     # The upstream API retains its Query declarations, while browser clients post
     # these parameters in the request body to keep credentials out of HTTP URLs.
-    if request.method == "POST" and request.url.path.startswith(("/api/", "/admin/api/")):
+    api = request.url.path.startswith(("/api/", "/admin/api/"))
+    if api and settings.production and any(key in request.query_params for key in
+                                          ("token", "password", "origin_pass", "new_pass", "equip_id", "sign_code")):
+        return JSONResponse({"detail": "请将凭据放在请求体中"}, status_code=400)
+    if api and request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        if request.url.path.startswith("/api/wechat/") and origin and origin != settings.public_origin:
+        expected_origin = settings.public_origin.rstrip("/") or str(request.base_url).rstrip("/")
+        browser_request = origin or request.headers.get("sec-fetch-site")
+        if ((settings.production or browser_request) and request.headers.get("x-club-request") != "1"
+                or origin and origin != expected_origin
+                or request.headers.get("sec-fetch-site") in ("cross-site", "same-site")):
             return JSONResponse({"detail": "请求来源无效"}, status_code=403)
-        if settings.production and any(key in request.query_params for key in
-                                       ("token", "password", "origin_pass", "new_pass", "equip_id", "code", "sign_code")):
+    if api and request.method == "POST":
+        if settings.production and "code" in request.query_params:
             return JSONResponse({"detail": "请将凭据放在请求体中"}, status_code=400)
         content_type = request.headers.get("content-type", "").partition(";")[0]
         if content_type == "application/x-www-form-urlencoded":
@@ -95,8 +105,15 @@ async def post_form_parameters(request: Request, call_next):
             if hasattr(request, "_query_params"):
                 del request._query_params
     response = await call_next(request)
-    if request.url.path.startswith(("/api/", "/admin/api/")):
+    if api:
         response.headers["Cache-Control"] = "no-store"
+        path = request.url.path
+        activity_route = (path == "/admin/api/user/session" or path.startswith("/admin/api/club/")
+                          or path.startswith("/api/club/") and path not in ("/api/club/login", "/api/club/apply"))
+        if (activity_route and 200 <= response.status_code < 300
+                and request.headers.get("x-club-activity") == "1"
+                and request.headers.get("sec-fetch-site") not in ("cross-site", "same-site")):
+            await run_in_threadpool(renew_session, request, response)
     return response
 
 

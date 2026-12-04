@@ -18,7 +18,7 @@ V1.1 先按 [SQLite 迁移说明](MIGRATION_V1_1.md) 演练恢复和升级。候
 
 ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.public.yml`。该文件仅将网关接入现有 `netbird_netbird` 网络，以域名匹配专用 Traefik 路由，并使用现有 Let's Encrypt 解析器签发与续期。后端与持久卷留在项目私网，宿主机网关端口绑定回环。Nginx 仅信任 Traefik 在共享网络上的单个地址。Traefik 容器重建或网络地址变更后，核对 `set_real_ip_from`，再从两个来源复测客户端 IP 与 `429`。认证限流为每客户端每分钟 12 次，突发额度为 12 次。站点入口提供 [隐私说明](https://club.tennis.autokraft.cn/privacy)。
 
-每次更新版本目录的公网 Nginx 覆盖时，从目标 Git SHA 的 `deploy/nginx.conf` 复核站点特有的代理、隐私页和入口配置。公网覆盖保留 `/api/club/login` 与 `/api/club/apply` 的认证限流和来源地址覆盖，以及场馆和微信分享所需的 CSP。分享版本保留微信安全域名校验文件的单文件挂载。用 `nginx -t` 核验配置，再替换俱乐部网关。正式版本、镜像摘要和备份记录见 [发布记录](https://github.com/xSaaaaa/sports-club-manager/releases/tag/v1.1.0)。
+每次更新版本目录的公网 Nginx 覆盖时，从目标 Git SHA 的 `deploy/nginx.conf` 复核站点特有的代理、隐私页和入口配置。同步完整认证限流路径，涵盖会员与后台登录、注册、找回、改密和后台重置，并保留来源地址覆盖，以及场馆和微信分享所需的 CSP。分享版本保留微信安全域名校验文件的单文件挂载。用 `nginx -t` 核验配置，再替换俱乐部网关。正式版本、镜像摘要和备份记录见 [发布记录](https://github.com/xSaaaaa/sports-club-manager/releases/tag/v1.1.0)。
 
 微信卡片可用 `WECHAT_SHARE_ENABLED=false` 独立关闭，修改后重建后端即可恢复复制链接、系统分享和微信普通转发。镜像回滚使用旧版本和旧公网覆盖，保留现有 SQLite 卷。配置和验收见 [微信球局卡片分享](WECHAT_AUTH.md#微信球局卡片分享)。
 
@@ -29,6 +29,8 @@ ECS 使用 `COMPOSE_FILE` 加载基础 Compose 与版本目录内的 `compose.pu
 上线前由运营人员在独立场馆目录上架复核过的档案、确认管理员名录，并在「俱乐部维护 → 邀请码」签发首个邀请码。已有球局地点按原样保留。
 
 ## 备份、升级和恢复
+
+长期会话版本升级前应告知会员需要重新登录一次，并按 [会话迁移与回滚](ACCOUNT_AUTH.md#数据迁移与版本回滚) 演练。公网覆盖需保留精确 HTTPS `PUBLIC_ORIGIN`、认证限频及微信分享配置。只切换俱乐部项目与版本目录。启用新版后验证独立会员与管理 Cookie，并确保重启后仍可访问。
 
 以下在 Linux 部署目录运行。备份包含会员数据，使用私密加密存储并限制访问。
 
