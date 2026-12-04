@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import bookings, db, member_events as domain
-from app.api import club_governance, club_members, club_venues, member_events, wechat
+from app.api import club_governance, club_members, club_venues, event_share, member_events, wechat
 from app.db_schema import SCHEMA_DDL
 from app.main import app
 from app.settings import settings
@@ -123,6 +123,48 @@ def test_wechat_share_signature_is_independent_of_oauth(environment, monkeypatch
     assert client.post(endpoint, headers=headers, json={"url": url}).status_code == 503
     monkeypatch.setattr(settings, "wechat_oa_secret", "")
     assert client.post(endpoint, headers=headers, json={"url": url}).json() == {"enabled": False}
+
+
+def test_anonymous_invitation_preview_does_not_grant_event_access(environment, monkeypatch):
+    client, _, now, venue = environment
+    monkeypatch.setattr(settings, "public_origin", "https://club.test")
+    monkeypatch.setattr(settings, "event_share_secret", "fixture-event-invitation-secret-" * 2)
+    monkeypatch.setattr(event_share, "club_now", lambda: now[0])
+    form = event_form(now[0], venue, title='双打 <script> "&', level_min=3.0, level_max=4.0,
+                      description="会员可见的备注", fee_note="会员可见的费用", court_number="私有场地编号")
+    aid = create(client, "player-1", form)["id"]
+    issue = f"{EVENTS}/{aid}/share"
+    api(client, "POST", issue, status=401)
+    api(client, "POST", issue, "pending", status=403)
+    share = api(client, "POST", issue, "player-1")
+    path = share["url"].removeprefix("https://club.test")
+    assert path.startswith(f"/share/events/{aid}/")
+    assert api(client, "POST", issue, "player-2") == share
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Robots-Tag"] == "noindex, nofollow"
+    html = response.text
+    assert 'property="og:title" content="双打 &lt;script&gt; &quot;&amp;"' in html
+    assert 'property="og:description"' in html and "水平 3.0–4.0" in html
+    assert 'property="og:image" content="https://club.test/club-share.webp"' in html
+    assert f'href="/main/events/{aid}"' in html
+    for secret in ("<script>", "会员可见", "私有场地编号", "虚构测试 player-1", "签到码"):
+        assert secret not in html
+    api(client, "GET", f"{EVENTS}/{aid}", status=401)
+    api(client, "POST", f"{EVENTS}/{aid}/join", data={}, status=401)
+    api(client, "POST", f"{EVENTS}/{aid}/join", "pending", data={}, status=403)
+    for invalid in (path + "a", path.replace(f"/{aid}/", f"/{aid + 1}/"), f"/share/events/{aid}/plain"):
+        invalid_page = client.get(invalid)
+        assert invalid_page.status_code == 404 and "双打" not in invalid_page.text
+    manage(client, aid, "player-1", "cancel", reason="会员可见的取消原因")
+    canceled = client.get(path).text
+    assert "已取消" in canceled and "查看详情并报名" not in canceled and "取消原因" not in canceled
+    now[0] += timedelta(days=8)
+    assert client.get(path).status_code == 404
+    assert api(client, "POST", issue, "player-1") == {"url": None}
+    monkeypatch.setattr(settings, "event_share_secret", "")
+    assert api(client, "POST", issue, "player-1") == {"url": None}
 
 
 def test_wechat_share_ticket_cache_single_refresh_and_backoff(monkeypatch, caplog):

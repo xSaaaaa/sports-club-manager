@@ -74,6 +74,23 @@ def verify_no_overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
 
 
+def verify_browser_share_button(browser, owner, detail_url):
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        context.add_cookies(owner.context.cookies())
+        page = context.new_page()
+        invite_url = f"{BASE}/share/events/{detail_url.rsplit('/', 1)[-1]}/test-invite"
+        page.add_init_script("navigator.share = data => { window.systemShare = data; return Promise.resolve(); };")
+        page.route("**/api/club/events/*/share", lambda route: route.fulfill(json={
+            "url": invite_url, "image": f"{BASE}/club-share.webp",
+        }))
+        page.goto(detail_url, wait_until="networkidle")
+        page.get_by_role("button", name="分享链接").click()
+        result = page.evaluate("window.systemShare")
+        assert result["url"] == invite_url and result["title"] == TITLE
+        assert VENUE in result["text"] and "1/4" not in result["text"]
+        assert page.request.get(f"{BASE}/club-share.webp").headers["content-type"] == "image/webp"
+
+
 def verify_wechat_share(browser, owner, first_url, start):
     session = [cookie for cookie in owner.context.cookies() if cookie["name"] == "token"]
     token = session[0]["value"]
@@ -215,6 +232,7 @@ def run():
             owner.get_by_role("button", name="复制链接").click()
             expect(owner.get_by_text("链接已复制", exact=False)).to_be_visible()
             assert owner.evaluate("navigator.clipboard.readText()") == share_url
+            verify_browser_share_button(browser, owner, share_url)
             verify_wechat_share(browser, owner, share_url, start)
 
             participants = []

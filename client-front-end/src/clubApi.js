@@ -1,6 +1,6 @@
 import Cookies from 'js-cookie';
 
-export async function clubApi(path, { method = 'GET', body, key, query } = {}) {
+export async function clubApi(path, { method = 'GET', body, key, query, signal } = {}) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query || {})) {
     if (value !== '' && value !== null && value !== undefined) params.set(name, value);
@@ -10,7 +10,7 @@ export async function clubApi(path, { method = 'GET', body, key, query } = {}) {
   if (token) headers['X-Club-Token'] = token;
   if (key) headers['Idempotency-Key'] = key;
   const response = await fetch('/api/club' + path + (params.size ? '?' + params : ''), {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json();
   if (!response.ok) {

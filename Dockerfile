@@ -18,6 +18,7 @@ ARG RELEASE_SHA
 LABEL org.opencontainers.image.revision="$RELEASE_SHA"
 COPY --from=member /app/dist/ /usr/share/nginx/html/
 COPY --from=admin /app/dist/ /usr/share/nginx/html/admin/
+COPY client-front-end/src/assets/club-court.webp /usr/share/nginx/html/club-share.webp
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx-main.conf /etc/nginx/nginx.conf
 USER 101:101
